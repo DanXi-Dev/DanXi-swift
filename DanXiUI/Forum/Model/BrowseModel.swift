@@ -1,6 +1,7 @@
 import SwiftUI
 import DanXiKit
 
+@MainActor
 class BrowseModel: ObservableObject {
     @AppStorage("forum-browse-option") private var savedBrowseOption = BrowseOption.division
 
@@ -48,6 +49,9 @@ class BrowseModel: ObservableObject {
             guard configurationId == self.configurationId else { return } // configuration changed during refresh
             holes = filteredHoles
             endReached = newHoles.isEmpty
+            nextPageDate = pageDate(newHoles.last)
+            // Discard in-flight pagination from the list before this refresh.
+            self.configurationId = UUID()
         }
     }
     
@@ -76,13 +80,13 @@ class BrowseModel: ObservableObject {
     
     @Published var holes: [HolePresentation] = []
     @Published var endReached = false
+    private var nextPageDate: Date?
     
     private func resetHoleList() {
-        Task { @MainActor in
-            holes = []
-            configurationId = UUID()
-            endReached = false
-        }
+        holes = []
+        configurationId = UUID()
+        endReached = false
+        nextPageDate = nil
     }
     
     @MainActor
@@ -92,8 +96,8 @@ class BrowseModel: ObservableObject {
     
     @MainActor
     private func insertHoles(holes: [HolePresentation]) {
-        let currentIds = self.holes.map(\.id)
-        let filtered = holes.filter { !currentIds.contains($0.id) }
+        var currentIds = Set(self.holes.map(\.id))
+        let filtered = holes.filter { currentIds.insert($0.id).inserted }
         self.holes += filtered
     }
 
@@ -139,20 +143,33 @@ class BrowseModel: ObservableObject {
     }
     
     func loadMoreHoles() async throws {
+        guard !endReached else { return }
         let previousCount = holes.count
         let configurationId = self.configurationId
-        var startTime: Date? = baseDate
         
         repeat {
+            try Task.checkCancellation()
+            let startTime = nextPageDate ?? baseDate
             let newHoles = try await listHoles(startTime: startTime)
+            try Task.checkCancellation()
             guard configurationId == self.configurationId else { return }
             if newHoles.isEmpty {
-                await setEndReached(true)
+                setEndReached(true)
                 return
             }
-            startTime = sortOption == .replyTime ? newHoles.last?.timeUpdated : newHoles.last?.timeCreated
+            guard let nextDate = pageDate(newHoles.last),
+                  startTime == nil || nextDate.ISO8601Format() < startTime!.ISO8601Format() else {
+                throw ForumPaginationError.noProgress
+            }
+            // Keep the cursor from the raw server page, including filtered posts.
+            // The next call must not replay all pages from baseDate.
+            nextPageDate = nextDate
             let filteredHoles = filterAndConstructHoles(holes: newHoles)
-            await insertHoles(holes: filteredHoles)
+            insertHoles(holes: filteredHoles)
         } while holes.count == previousCount
+    }
+
+    private func pageDate(_ hole: Hole?) -> Date? {
+        sortOption == .replyTime ? hole?.timeUpdated : hole?.timeCreated
     }
 }
