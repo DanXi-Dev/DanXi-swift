@@ -1,0 +1,45 @@
+name: HoleScrollCheck
+options:
+  deploymentTarget:
+    iOS: "18.0"
+packages:
+  DanXiUI:
+    path: ../../DanXiUI
+settings:
+  SWIFT_VERSION: "5.0"
+  CODE_SIGNING_ALLOWED: NO
+targets:
+  HoleScrollCheck:
+    type: application
+    platform: iOS
+    dependencies:
+      - package: DanXiUI
+    sources:
+      - main.swift
+      - ../../View Utils/Async/AsyncCollection.swift
+      - ../../View Utils/Async/AsyncStyles.swift
+      - ../../View Utils/Async/CollectionLoader.swift
+      - ../../View Utils/Async/BottomRefreshTrigger.swift
+    settings:
+      PRODUCT_BUNDLE_IDENTIFIER: local.danxi.hole-scroll-touch
+      GENERATE_INFOPLIST_FILE: YES
+      INFOPLIST_KEY_UIApplicationSceneManifest_Generation: YES
+      INFOPLIST_KEY_UILaunchScreen_Generation: YES
+      TARGETED_DEVICE_FAMILY: 1
+  TouchTests:
+    type: bundle.ui-testing
+    platform: iOS
+    sources: [TouchTests]
+    dependencies:
+      - target: HoleScrollCheck
+    settings:
+      PRODUCT_BUNDLE_IDENTIFIER: local.danxi.hole-scroll-touch.tests
+      GENERATE_INFOPLIST_FILE: YES
+schemes:
+  HoleScrollCheck:
+    build:
+      targets:
+        HoleScrollCheck: all
+        TouchTests: [test]
+    test:
+      targets: [TouchTests]

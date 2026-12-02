@@ -12,9 +12,11 @@ public struct AsyncCollection<Item: Identifiable & Sendable, Content: View>: Vie
     public init(style: AsyncCollectionStyle = .plain,
                 _ items: [Item],
                 endReached: Bool,
+                showsEndDivider: Bool = false,
+                endRefreshAction: (() async throws -> Void)? = nil,
                 action: @escaping () async throws -> Void,
                 @ViewBuilder content: @escaping (Item) -> Content) {
-        nestedView = AnyView(ComplexAsyncCollection(style: style, items, endReached: endReached, action: action, content: content))
+        nestedView = AnyView(ComplexAsyncCollection(style: style, items, endReached: endReached, showsEndDivider: showsEndDivider, endRefreshAction: endRefreshAction, action: action, content: content))
     }
     
     public var body: some View {
@@ -108,88 +110,118 @@ private struct ComplexAsyncCollection<Item: Identifiable, Content: View>: View {
     private let content: (Item) -> Content
     private let loadingAction: () async throws -> Void
     private let endReached: Bool
-    
-    @State private var loading = false
-    @State private var loadingError: Error? = nil
-    
+    private let showsEndDivider: Bool
+    private let endRefreshAction: (() async throws -> Void)?
+    @Environment(\.displayScale) private var displayScale
+
+    @StateObject private var loader = CollectionLoader()
+
     init(style: AsyncCollectionStyle,
          _ items: [Item],
          endReached: Bool,
+         showsEndDivider: Bool,
+         endRefreshAction: (() async throws -> Void)?,
          action: @escaping () async throws -> Void,
          @ViewBuilder content: @escaping (Item) -> Content) {
         self.style = style
         self.items = items
         self.endReached = endReached
+        self.showsEndDivider = showsEndDivider
+        self.endRefreshAction = endRefreshAction
         self.loadingAction = action
         self.content = content
     }
-    
-    private func loadMore() async {
-        guard !loading else { return } // prevent parallel loading task
-        
-        do {
-            loadingError = nil
-            loading = true
-            defer { loading = false }
-            try await loadingAction()
-        } catch {
-            // The loading task is bound to the row that triggered it, and gets cancelled
-            // when that row scrolls off screen. This is not a real failure, so don't
-            // surface it; loading will be retriggered when the last row or footer reappears.
-            if !Task.isCancelled && !error.isCancellation {
-                loadingError = error
-            }
+
+    private func loadMore(retry: Bool = false) {
+        guard !endReached else { return }
+        loader.load(retry: retry, action: loadingAction)
+    }
+
+    private func refreshEnd(after settle: @escaping @MainActor () async -> Void = {}) {
+        guard endReached, let endRefreshAction else { return }
+        loader.load(retry: true) {
+            await settle()
+            try Task.checkCancellation()
+            try await endRefreshAction()
         }
     }
-    
+
     var body: some View {
         style.layout(AnyView(contents), AnyView(footer))
-            .task {
-                await loadMore()
-            }
             .onChange(of: items.count) { count in
-                if count == 0 { // automatically handles refresh
-                    Task { await loadMore() }
+                if count == 0 {
+                    loader.cancel()
+                    loadMore()
                 }
             }
     }
-    
+
     private var contents: some View {
-        Group {
-            ForEach(items) { item in
-                content(item)
-                    .task {
-                        if item.id == items.last?.id {
-                            await loadMore()
-                        }
-                    }
-            }
+        ForEach(items) { item in
+            content(item)
+                .onAppear {
+                    if item.id == items.last?.id { loadMore() }
+                }
         }
     }
-    
+
+    private var endDivider: some View {
+        Rectangle()
+            .fill(Color.secondary.opacity(0.25))
+            .frame(width: 72, height: 1 / displayScale)
+            .accessibilityLabel(Text("End of List", bundle: .module))
+    }
+
     @ViewBuilder
     private var footer: some View {
-        if !endReached {
-            if let loadingError = self.loadingError {
-                style.contentStyle.errorView(loadingError) {
-                    Task {
-                        await loadMore()
+        if !endReached || showsEndDivider {
+            // One stable lazy child with an exact height in every state. Changing
+            // the root view (button/spinner/line) changes lazy layout estimates.
+            ZStack {
+                if let error = loader.error {
+                    style.contentStyle.errorView(error) {
+                        if endReached { refreshEnd() } else { loadMore(retry: true) }
                     }
+                } else if loader.isLoading {
+                    style.contentStyle.loadingView()
+                } else if endReached {
+                    if endRefreshAction != nil {
+                        Button { refreshEnd() } label: {
+                            endDivider.frame(maxWidth: .infinity, minHeight: 50)
+                                .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel(Text("Check for new replies", bundle: .module))
+                    } else {
+                        endDivider
+                    }
+                } else {
+                    Button { loadMore() } label: {
+                        Text("Load More", bundle: .module)
+                            .font(.caption)
+                            .frame(maxWidth: .infinity, minHeight: 50)
+                    }
+                    // Continue if the new last row appeared before loading finished.
+                    .onAppear { loadMore() }
                 }
-            } else {
-                style.contentStyle.loadingView()
-                    .task {
-                        await loadMore()
-                    }
+            }
+            .frame(maxWidth: .infinity)
+            .frame(height: 50)
+            #if canImport(UIKit) && !os(watchOS)
+            .background {
+                BottomRefreshTrigger(enabled: endReached && endRefreshAction != nil && !loader.isLoading) { settle in
+                    refreshEnd(after: settle)
+                }
+            }
+            #endif
+            .listRowBackground(Color.clear)
+            #if !os(watchOS)
+            .listRowSeparator(.hidden)
+            #endif
+            .transaction { transaction in
+                transaction.animation = nil
+                transaction.disablesAnimations = true
             }
         }
-    }
-}
-
-private extension Error {
-    var isCancellation: Bool {
-        if self is CancellationError { return true }
-        if let urlError = self as? URLError, urlError.code == .cancelled { return true }
-        return false
     }
 }

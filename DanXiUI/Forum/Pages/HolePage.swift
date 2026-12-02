@@ -30,7 +30,7 @@ struct HolePage: View {
                 // Use ScrollView and LazyVStack instead of ForumList to fix overflow problem,
                 // see https://github.com/DanXi-Dev/DanXi-swift/pull/313.
                 ScrollView {
-                    LazyVStack {
+                    LazyVStack(spacing: 8) {
                         // On older platform, adjusting list section spacing will hide section header
                         // due to implementation of compactSectionSpacing.
                         Group {
@@ -39,15 +39,18 @@ struct HolePage: View {
                                     .listRowBackground(Color.clear)
                             }
                             
-                            AsyncCollection(model.filteredSegments, endReached: model.endReached, action: model.loadMoreFloors) { segment in
+                            AsyncCollection(model.filteredSegments, endReached: model.endReached, showsEndDivider: true, endRefreshAction: model.checkForNewReplies, action: model.loadMoreFloors) { segment in
                                 switch segment {
                                 case .floor(let presentation):
-                                    Section {
-                                        FloorView(presentation: presentation)
-                                    } header: {
-                                        if presentation.id == model.floors.first?.id {
-                                            header
+                                    // A single lazy child per floor keeps scroll geometry
+                                    // stable; empty Section headers/footers are unnecessary here.
+                                    VStack(alignment: .leading, spacing: 8) {
+                                        if #available(iOS 17, *) {
+                                            if presentation.id == model.floors.first?.id {
+                                                header
+                                            }
                                         }
+                                        FloorView(presentation: presentation)
                                     }
                                     .id(presentation.id)
                                     .onDisappear {

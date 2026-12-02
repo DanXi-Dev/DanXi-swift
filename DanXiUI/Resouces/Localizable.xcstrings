@@ -1,6 +1,16 @@
 {
   "sourceLanguage" : "en",
   "strings" : {
+    "The server returned a repeated page. Pull to refresh and try again.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "服务器返回了重复内容，请下拉刷新后重试。"
+          }
+        }
+      }
+    },
     "[Formula]" : {
       "localizations" : {
         "zh-Hans" : {
