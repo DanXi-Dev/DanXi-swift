@@ -4,6 +4,8 @@ public enum CampusError: Error {
     case credentialNotFound
     case needCaptcha
     case loginFailed
+    case invalidCredentials
+    case authenticationMessage(String)
     case campusOnly
     case notDiningTime
     case termsNotAgreed
@@ -17,7 +19,11 @@ extension CampusError: LocalizedError {
             return String(localized: "Credential not found, login again", bundle: .module)
         case .needCaptcha:
             return String(localized: "Need captcha, visit UIS webpage to login", bundle: .module)
+        case .authenticationMessage(let message):
+            return message
         case .loginFailed:
+            return String(localized: "Campus authentication could not be completed. Please try again.", bundle: .module)
+        case .invalidCredentials:
             return String(localized: "Login failed, check username and password", bundle: .module)
         case .campusOnly:
             return String(localized: "Service unavailable, connect to campus WiFi or VPN to access", bundle: .module)
