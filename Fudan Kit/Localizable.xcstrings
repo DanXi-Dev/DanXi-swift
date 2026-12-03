@@ -1,6 +1,16 @@
 {
   "sourceLanguage" : "en",
   "strings" : {
+    "Campus authentication could not be completed. Please try again." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "校园认证未完成，请重试。"
+          }
+        }
+      }
+    },
     "Credential not found, login again" : {
       "localizations" : {
         "zh-Hans" : {

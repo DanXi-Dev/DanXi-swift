@@ -56,7 +56,7 @@ public class CampusModel: ObservableObject {
                 accepted = try await AuthenticationAPI.checkUserCredential(username: username, password: password)
             }
             guard accepted else {
-                throw CampusError.loginFailed
+                throw CampusError.invalidCredentials
             }
             CredentialStore.shared.credential = Credential(username: username, password: password)
             loggedIn = true
