@@ -32,7 +32,7 @@ public enum AuthenticationAPI {
     ///
     /// A temporary session is used so an existing ID cookie cannot make an
     /// incorrect username/password pair appear valid.
-    /// - Returns: `true` if the credential is accepted, `false` otherwise.
+    /// - Returns: `false` only when ID explicitly rejects the username or password.
     public static func checkUserCredential(username: String, password: String) async throws -> Bool {
         let session = URLSession(configuration: .ephemeral)
         defer { session.invalidateAndCancel() }
@@ -51,7 +51,7 @@ public enum AuthenticationAPI {
         if let document = try? decodeHTMLDocument(firstData),
            let authenticationRequest = try? constructAuthenticationResultRequest(document: document) {
             _ = try await data(for: authenticationRequest, session: session)
-            return false
+            throw CampusError.loginFailed
         }
 
         let parameters = try await getParams(url: redirectedURL, session: session)
@@ -80,7 +80,7 @@ public enum AuthenticationAPI {
               responseURL.host() == idURL.host(),
               !responseURL.path.hasPrefix("/idp/"),
               !responseURL.path.hasPrefix("/ac/") else {
-            return false
+            throw CampusError.loginFailed
         }
         return true
     }
@@ -126,7 +126,7 @@ public enum AuthenticationAPI {
         guard let responseURL = response.url,
               responseURL.host() == idURL.host(),
               !responseURL.path.hasPrefix("/idp/"),
-              !responseURL.path.hasPrefix("/ac/") else { return false }
+              !responseURL.path.hasPrefix("/ac/") else { throw CampusError.loginFailed }
         return true
     }
 
@@ -166,7 +166,7 @@ public enum AuthenticationAPI {
             password: credential.password,
             session: session
         ) else {
-            throw CampusError.loginFailed
+            throw CampusError.invalidCredentials
         }
         let document = try await postJWToken(token: token, session: session)
         let authenticationRequest = try constructAuthenticationResultRequest(document: document)
@@ -201,7 +201,7 @@ public enum AuthenticationAPI {
             password: password,
             verifyCode: verifyCode,
             session: challenge.session
-        ) else { throw CampusError.loginFailed }
+        ) else { throw CampusError.invalidCredentials }
         let document = try await postJWToken(token: token, session: challenge.session)
         let authenticationRequest = try constructAuthenticationResultRequest(document: document)
         return try await data(for: authenticationRequest, session: challenge.session)
@@ -255,7 +255,7 @@ public enum AuthenticationAPI {
                 password: credential.password,
                 session: session
             ) else {
-                throw CampusError.loginFailed
+                throw CampusError.invalidCredentials
             }
             let document = try await postJWToken(token: token, session: session)
             authenticationRequest = try constructAuthenticationResultRequest(document: document)
@@ -363,11 +363,21 @@ public enum AuthenticationAPI {
         let (data, _) = try await data(for: request, session: session)
         let responseJSON = try JSON(data: data)
 
-        guard let responseCode = responseJSON["code"].int else { throw LocatableError() }
+        let responseCode = responseJSON["code"].int
         if responseCode == 4333 && verifyCode.isEmpty && !username.isEmpty {
             throw CampusError.needCaptcha
         }
-        guard responseCode == 200 else { return nil }
+        // UIS userAndPwd reports rejected credentials with code 4020.
+        if responseCode == 4020 { return nil }
+        guard responseCode == 200 else {
+            if let message = responseJSON["message"].string, !message.isEmpty {
+                throw CampusError.authenticationMessage(message)
+            }
+            if let responseCode {
+                throw LocatableError("authExecute: \(responseCode)")
+            }
+            throw LocatableError()
+        }
 
         guard let token = responseJSON["loginToken"].string else {
             throw LocatableError()
