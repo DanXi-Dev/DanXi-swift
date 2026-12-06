@@ -3,7 +3,7 @@ import FudanUI
 import DanXiUI
 
 enum AppScreen: Codable, Hashable, Identifiable, CaseIterable {
-    case campus, forum, curriculum, community, innovation, calendar, settings
+    case campus, forum, curriculum, calendar, settings
     
     var id: AppScreen {
         self
@@ -19,10 +19,6 @@ extension AppScreen {
             Label("Forum", systemImage: "leaf")
         case .curriculum:
             Label("Curriculum", systemImage: "books.vertical")
-        case .community:
-            Label("Community", systemImage: "bubble")
-        case .innovation:
-            Label("Innovation", systemImage: "building.columns")
         case .calendar:
             Label("Calendar", systemImage: "calendar")
         case .settings:
@@ -42,11 +38,6 @@ extension AppScreen {
         case .curriculum:
             CurriculumContent()
                 .toolbarBackground(.visible, for: .tabBar)
-        case .community:
-            CommunityPage()
-                .toolbarBackground(.visible, for: .tabBar)
-        case .innovation:
-            EmptyView()
         case .calendar:
             // on iOS 16.4, the implementation of `NavigationStack` is buggy, causing `AsyncContentView` to infinitly loading.
             // This is to mitigate the problem.
@@ -77,10 +68,6 @@ extension AppScreen {
             ForumDetail()
         case .curriculum:
             CurriculumDetail()
-        case .community:
-            EmptyView()
-        case .innovation:
-            InnovationHomePage()
         case .settings:
             SettingsDetail()
         default:
