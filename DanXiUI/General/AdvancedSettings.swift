@@ -65,8 +65,6 @@ struct AdvancedSettings: View {
                 Text("Quit and reopen the app to apply network recording changes. Please disable this feature when you’re not debugging to avoid extra performance overhead and storage usage.", bundle: .module)
             }
             
-             previewFeatureSetting
-            
             Section {
                 Button {
                     Task.detached {
@@ -148,18 +146,6 @@ struct AdvancedSettings: View {
         }
         .navigationTitle(String(localized: "Advanced Settings", bundle: .module))
         .navigationBarTitleDisplayMode(.inline)
-    }
-    
-    private var previewFeatureSetting: some View {
-        Section {
-            Picker(String(localized: "Preview Features", bundle: .module), selection: $settings.previewFeatureSetting) {
-                Text("Show", bundle: .module).tag(ForumSettings.PreviewFeatureSetting.show)
-                Text("Focus", bundle: .module).tag(ForumSettings.PreviewFeatureSetting.focus)
-                Text("Hide", bundle: .module).tag(ForumSettings.PreviewFeatureSetting.hide)
-            }
-        } footer: {
-            Text("Control the appearance of preview features, currently including innovation bank.", bundle: .module)
-        }
     }
 
 }
