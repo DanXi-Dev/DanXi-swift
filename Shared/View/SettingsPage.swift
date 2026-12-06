@@ -5,6 +5,9 @@ import DanXiKit
 import DanXiUI
 import Utils
 import ViewUtils
+#if os(iOS)
+import UISAuthenticationUI
+#endif
 
 struct SettingsPage: View {
     @EnvironmentObject private var tabViewModel: TabViewModel
@@ -34,6 +37,12 @@ struct SettingsPage: View {
                 }
                 
                 CampusSettingsView()
+
+                #if os(iOS)
+                if campusModel.loggedIn, let username = FudanKit.CredentialStore.shared.credential?.username {
+                    Section { UISOTPEnrollmentButton(account: username).id(username) }
+                }
+                #endif
                 
                 if communityModel.loggedIn {
                     ForumSettingsView()
