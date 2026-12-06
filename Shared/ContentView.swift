@@ -4,6 +4,7 @@ import DanXiUI
 import FudanKit
 import FudanUI
 import Utils
+import CampusIntegration
 
 @MainActor
 struct ContentView: View {
@@ -38,6 +39,7 @@ struct ContentView: View {
         .environmentObject(tabViewModel)
         .environmentObject(forumNavigator)
         .environmentObject(campusNavigator)
+        .modifier(CampusConnectionUI())
         .onReceive(AppEvents.notification) { content in
             model.screen = .forum
         }

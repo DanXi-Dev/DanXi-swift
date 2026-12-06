@@ -21,7 +21,7 @@ actor Authenticator {
         authenticatedRequest.setValue("Bearer \(token.access)", forHTTPHeaderField: "Authorization")
         
         // send request to server
-        let (data, response) = try await Proxy.shared.data(for: authenticatedRequest)
+        let (data, response) = try await CampusAccess.shared.data(for: authenticatedRequest, expectsJSON: true)
         guard let httpResponse = response as? HTTPURLResponse else {
             throw LocatableError()
         }
@@ -52,6 +52,6 @@ actor Authenticator {
         if let token = CredentialStore.shared.token {
             authenticatedRequest.setValue("Bearer \(token.access)", forHTTPHeaderField: "Authorization")
         }
-        return try await Proxy.shared.data(for: authenticatedRequest)
+        return try await CampusAccess.shared.data(for: authenticatedRequest, expectsJSON: true)
     }
 }

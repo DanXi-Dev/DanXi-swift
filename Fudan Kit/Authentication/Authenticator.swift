@@ -103,7 +103,9 @@ public actor Authenticator {
         let session = session(for: url)
         
         let (data, response) = try await withSerialTask {
-            try await AuthenticationAPI.authenticate(url, session: session)
+            try await NetworkDiagnostics.shared.measure(URLRequest(url: url), phase: .authentication) {
+                try await AuthenticationAPI.authenticate(url, session: session)
+            }
         }
 
         guard response.url?.host != Self.loginHost else {

@@ -1,12 +1,122 @@
 {
   "sourceLanguage" : "en",
   "strings" : {
-    "The server returned a repeated page. Pull to refresh and try again.": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "服务器返回了重复内容，请下拉刷新后重试。"
+    "Campus Connection" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "校园连接方式"
+          }
+        }
+      }
+    },
+    "Network Diagnostics" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "网络诊断"
+          }
+        }
+      }
+    },
+    "Lightweight diagnostics are always on: routes, timings and error codes only. No request content or credentials. No full traffic recording required." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "轻量诊断默认开启，只记录通道、耗时和错误码，不记录请求内容或凭据。无需开启完整网络录制。"
+          }
+        }
+      }
+    },
+    "Last Request Route" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "最近请求通道"
+          }
+        }
+      }
+    },
+    "No campus request recorded yet." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "尚未记录校园请求。"
+          }
+        }
+      }
+    },
+    "Refresh Diagnostics" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "刷新诊断"
+          }
+        }
+      }
+    },
+    "Share Diagnostic Report" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "分享诊断报告"
+          }
+        }
+      }
+    },
+    "Clear Diagnostics" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "清除诊断"
+          }
+        }
+      }
+    },
+    "Keeps the latest 200 metadata events in memory. After errors, saves a bounded report in the background (up to 128 KiB). No URLs, headers, bodies, credentials or automatic uploads." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "内存保留最近 200 条摘要；出错后在后台保存报告，上限 128 KiB。不记录网址、请求头、正文或凭据，不自动上传。"
+          }
+        }
+      }
+    },
+    "Recent Requests" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "最近请求"
+          }
+        }
+      }
+    },
+    "Previous Failure Context" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "上次运行的错误上下文"
+          }
+        }
+      }
+    },
+    "Direct / System VPN" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "直连 / 系统 VPN"
           }
         }
       }
@@ -1451,16 +1561,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "无关注的帖子"
-          }
-        }
-      }
-    },
-    "Enable Campus Proxy" : {
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "启用校园网代理"
           }
         }
       }
@@ -3717,16 +3817,6 @@
         }
       }
     },
-    "Use Fudan University WebVPN service to access Forum and DanKe from off-campus.\n\nWhen this is off, most features will only be available within the campus intranet. Campus Assistant automatically adjusts this setting based on your network condition. You do not have to change this in most occasions." : {
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "使用复旦大学WebVPN服务，允许您在校外访问论坛和蛋壳。\n\n当该设置关闭时，多数功能将只能在校园网环境下使用。校园助手会根据您的网络情况自动调节该设置，一般情况下，您无须手动干预。"
-          }
-        }
-      }
-    },
     "Use in-app Browser" : {
       "localizations" : {
         "en" : {
@@ -3935,6 +4025,46 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "您没有屏蔽任何帖子。若要屏蔽帖子，可以长按它并选择屏蔽。"
+          }
+        }
+      }
+    },
+    "Off-campus access requires a connected system VPN. The app cannot identify its provider or confirm its connection. The route shown is from the last recorded request." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "校外访问需要先连接系统 VPN。App 无法识别其提供方或确认连接状态；下方显示最近一次已记录请求的通道。"
+          }
+        }
+      }
+    },
+    "App Campus Connection" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "App 内校园连接"
+          }
+        }
+      }
+    },
+    "Previous Connection" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "历史连接"
+          }
+        }
+      }
+    },
+    "The server returned a repeated page. Pull to refresh and try again." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "服务器返回了重复内容，请下拉刷新后重试。"
           }
         }
       }

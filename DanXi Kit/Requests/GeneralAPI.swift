@@ -24,7 +24,7 @@ public enum GeneralAPI {
         var refreshRequest = URLRequest(url: refreshURL)
         refreshRequest.httpMethod = "POST"
         refreshRequest.setValue("Bearer \(token.refresh)", forHTTPHeaderField: "Authorization")
-        let (data, _) = try await Proxy.shared.data(for: refreshRequest)
+        let (data, _) = try await CampusAccess.shared.data(for: refreshRequest, expectsJSON: true)
         return try JSONDecoder().decode(Token.self, from: data)
     }
     

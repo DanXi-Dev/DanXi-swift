@@ -12,6 +12,7 @@ let package = Package(
         .library(name: "FudanKit", targets: ["FudanKit"]),
     ],
     dependencies: [
+        .package(path: "../UISAuthentication"),
         .package(url: "https://github.com/scinfu/SwiftSoup.git", from: "2.6.0"),
         .package(url: "https://github.com/kishikawakatsumi/KeychainAccess.git", from: "4.0.0"),
         .package(url: "https://github.com/SwiftyJSON/SwiftyJSON.git", from: "5.0.0"),
@@ -19,7 +20,7 @@ let package = Package(
         .package(path: "../Utils"),
     ],
     targets: [
-        .regexTarget(name: "FudanKit", dependencies: ["SwiftSoup", "Utils", "KeychainAccess", "SwiftyJSON", "SwiftyRSA"], path: ".", resources: [.process("Localizable.xcstrings")]),
+        .regexTarget(name: "FudanKit", dependencies: ["UISAuthentication", "SwiftSoup", "Utils", "KeychainAccess", "SwiftyJSON", "SwiftyRSA"], path: ".", resources: [.process("Localizable.xcstrings")]),
     ]
 )
 

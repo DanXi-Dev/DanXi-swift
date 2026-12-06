@@ -201,11 +201,7 @@ private struct SensitiveContentView: View {
                         ForEach(Array(sections.enumerated()), id: \.offset) { _, section in
                             switch section {
                             case .image(let imageURL):
-                                if Proxy.shared.shouldTryProxy, Proxy.shared.outsideCampus {
-                                    ImageView(imageURL, proxiedURL: Proxy.shared.createProxiedURL(url: imageURL))
-                                } else {
-                                    ImageView(imageURL)
-                                }
+                                ImageView(imageURL)
                             case .text(let attributedString):
                                 Text(attributedString)
                             }

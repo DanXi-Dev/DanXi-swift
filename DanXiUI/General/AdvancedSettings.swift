@@ -1,6 +1,5 @@
 import SwiftUI
 import DanXiKit
-import FudanKit
 import Disk
 import KeychainAccess
 import Utils
@@ -8,8 +7,6 @@ import PulseUI
 
 struct AdvancedSettings: View {
     @ObservedObject private var settings = ForumSettings.shared
-    @ObservedObject private var campusModel = CampusModel.shared
-    @ObservedObject private var proxySettings = ProxySettings.shared
     @State private var recordNetworkSetting = UserDefaults.standard.bool(forKey: "record-network")
     @State private var showClearAllCacheWarning = false
     @State private var showRestartRequiredCover = false
@@ -30,17 +27,13 @@ struct AdvancedSettings: View {
             }
             
             Section {
-                Toggle(isOn: $proxySettings.enableProxy) {
-                    Text("Enable Campus Proxy", bundle: .module)
-                }
-                .disabled(!campusModel.loggedIn)
-                .onAppear {
-                    if !campusModel.loggedIn {
-                        proxySettings.enableProxy = false
-                    }
+                NavigationLink {
+                    NetworkDiagnosticsView()
+                } label: {
+                    Label(String(localized: "Network Diagnostics", bundle: .module), systemImage: "waveform.path.ecg")
                 }
             } footer: {
-                Text("Use Fudan University WebVPN service to access Forum and DanKe from off-campus.\n\nWhen this is off, most features will only be available within the campus intranet. Campus Assistant automatically adjusts this setting based on your network condition. You do not have to change this in most occasions.", bundle: .module)
+                Text("Lightweight diagnostics are always on: routes, timings and error codes only. No request content or credentials. No full traffic recording required.", bundle: .module)
             }
 
             Section {

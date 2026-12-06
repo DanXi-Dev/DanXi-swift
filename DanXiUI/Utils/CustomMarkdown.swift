@@ -58,8 +58,7 @@ struct CustomImageProvider: ImageProvider {
             if let url {
                 if let loadedImage = StickerStore.shared.stickerImage[url.absoluteString] {
                     loadedImage.image
-                } else if Proxy.shared.shouldTryProxy, Proxy.shared.outsideCampus {
-                    ImageView(url, proxiedURL: Proxy.shared.createProxiedURL(url: url))
+
                 } else {
                     ImageView(url)
                 }

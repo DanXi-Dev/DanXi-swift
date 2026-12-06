@@ -7,6 +7,7 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		F0DA00012D01ABCD00000011 /* CampusIntegration in Frameworks */ = {isa = PBXBuildFile; productRef = F0DA00012D01ABCD00000012 /* CampusIntegration */; };
 		2706602C292F513700F4C321 /* AboutPage.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2706602B292F513700F4C321 /* AboutPage.swift */; };
 		2706602E292F51BC00F4C321 /* CreditPage.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2706602D292F51BC00F4C321 /* CreditPage.swift */; };
 		273110112D01BDD700A347DA /* Localizable.xcstrings in Resources */ = {isa = PBXBuildFile; fileRef = 273110102D01BDD700A347DA /* Localizable.xcstrings */; };
@@ -171,6 +172,7 @@
 			files = (
 				2785E2AA2BC8645900D50D31 /* FudanUI in Frameworks */,
 				273D53352BD94AC200801B77 /* DanXiUI in Frameworks */,
+				F0DA00012D01ABCD00000011 /* CampusIntegration in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -369,6 +371,7 @@
 			packageProductDependencies = (
 				2785E2A92BC8645900D50D31 /* FudanUI */,
 				273D53342BD94AC200801B77 /* DanXiUI */,
+				F0DA00012D01ABCD00000012 /* CampusIntegration */,
 			);
 			productName = "DanXi-native";
 			productReference = 8AC7A5CD26872C3E00C9CD98 /* Danta.app */;
@@ -406,6 +409,7 @@
 			);
 			mainGroup = 8AC7A5C426872C3E00C9CD98;
 			packageReferences = (
+				F0DA00012D01ABCD00000013 /* CampusIntegration */,
 				F0DA00012D01ABCD00000001 /* XCLocalSwiftPackageReference "FudanUI" */,
 				F0DA00012D01ABCD00000002 /* XCLocalSwiftPackageReference "DanXiUI" */,
 				F0DA00012D01ABCD00000003 /* XCLocalSwiftPackageReference "Fudan Kit" */,
@@ -898,6 +902,7 @@
 /* End XCConfigurationList section */
 
 /* Begin XCLocalSwiftPackageReference section */
+		F0DA00012D01ABCD00000013 /* CampusIntegration */ = {isa = XCLocalSwiftPackageReference; relativePath = CampusIntegration; };
 		F0DA00012D01ABCD00000001 /* XCLocalSwiftPackageReference "FudanUI" */ = {
 			isa = XCLocalSwiftPackageReference;
 			relativePath = FudanUI;
@@ -913,6 +918,7 @@
 /* End XCLocalSwiftPackageReference section */
 
 /* Begin XCSwiftPackageProductDependency section */
+		F0DA00012D01ABCD00000012 /* CampusIntegration */ = {isa = XCSwiftPackageProductDependency; package = F0DA00012D01ABCD00000013 /* CampusIntegration */; productName = CampusIntegration; };
 		273D53342BD94AC200801B77 /* DanXiUI */ = {
 			isa = XCSwiftPackageProductDependency;
 			package = F0DA00012D01ABCD00000002 /* XCLocalSwiftPackageReference "DanXiUI" */;

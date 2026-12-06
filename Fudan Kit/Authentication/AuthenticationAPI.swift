@@ -82,6 +82,7 @@ public enum AuthenticationAPI {
               !responseURL.path.hasPrefix("/ac/") else {
             return false
         }
+        try UISAccountSession.save(session.configuration.httpCookieStorage?.cookies ?? [], username: username)
         return true
     }
 
@@ -127,6 +128,7 @@ public enum AuthenticationAPI {
               responseURL.host() == idURL.host(),
               !responseURL.path.hasPrefix("/idp/"),
               !responseURL.path.hasPrefix("/ac/") else { return false }
+        try UISAccountSession.save(challenge.session?.configuration.httpCookieStorage?.cookies ?? [], username: challenge.username)
         return true
     }
 
@@ -437,14 +439,18 @@ public enum AuthenticationAPI {
 
     private static func data(for request: URLRequest, session: URLSession? = nil) async throws -> (Data, URLResponse) {
         if let session {
-            return try await session.data(for: request)
+            return try await NetworkDiagnostics.shared.measure(request, phase: .authentication) {
+                try await session.data(for: request)
+            }
         }
         return try await URLSession.campusSession.data(for: request)
     }
 
     private static func data(from url: URL, session: URLSession? = nil) async throws -> (Data, URLResponse) {
         if let session {
-            return try await session.data(from: url)
+            return try await NetworkDiagnostics.shared.measure(URLRequest(url: url), phase: .authentication) {
+                try await session.data(from: url)
+            }
         }
         return try await URLSession.campusSession.data(from: url)
     }

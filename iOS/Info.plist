@@ -50,6 +50,10 @@
 	<string>Danta needs to write to your calendar to save your courses events.</string>
 	<key>NSPhotoLibraryAddUsageDescription</key>
 	<string>Danta needs to write to your photo library to save your images.</string>
+	<key>NSCameraUsageDescription</key>
+	<string>Scan the authenticator QR code displayed by the university account security page.</string>
+	<key>NSLocalNetworkUsageDescription</key>
+	<string>Danta connects to campus services, including classroom availability, on the campus network.</string>
 	<key>NSUserActivityTypes</key>
 	<array>
 		<string>com.fduhole.forum.viewing-hole</string>

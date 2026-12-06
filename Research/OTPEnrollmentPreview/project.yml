@@ -1,0 +1,42 @@
+name: OTPEnrollmentPreview
+options:
+  deploymentTarget:
+    iOS: "17.0"
+packages:
+  UISAuthentication:
+    path: ../../UISAuthentication
+settings:
+  SWIFT_VERSION: "5.0"
+  DEVELOPMENT_TEAM: KF7M99CN68
+targets:
+  OTPEnrollmentPreview:
+    type: application
+    platform: iOS
+    sources: [App.swift]
+    dependencies:
+      - package: UISAuthentication
+        product: UISAuthenticationUI
+    settings:
+      PRODUCT_BUNDLE_IDENTIFIER: local.danxi.otp-enrollment-preview
+      GENERATE_INFOPLIST_FILE: YES
+      INFOPLIST_KEY_UIApplicationSceneManifest_Generation: YES
+      INFOPLIST_KEY_UILaunchScreen_Generation: YES
+      INFOPLIST_KEY_NSCameraUsageDescription: Scan the setup QR code.
+      TARGETED_DEVICE_FAMILY: 1
+  EnrollmentTests:
+    type: bundle.ui-testing
+    platform: iOS
+    sources: [UITests]
+    dependencies:
+      - target: OTPEnrollmentPreview
+    settings:
+      PRODUCT_BUNDLE_IDENTIFIER: local.danxi.otp-enrollment-preview.tests
+      GENERATE_INFOPLIST_FILE: YES
+schemes:
+  OTPEnrollmentPreview:
+    build:
+      targets:
+        OTPEnrollmentPreview: all
+        EnrollmentTests: [test]
+    test:
+      targets: [EnrollmentTests]

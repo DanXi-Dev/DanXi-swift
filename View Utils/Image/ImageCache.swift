@@ -11,7 +11,7 @@ struct LoadedImage {
     let fileURL: URL
 }
 
-func loadImage(_ url: URL, proxiedURL: URL? = nil) async throws -> LoadedImage {
+func loadImage(_ url: URL) async throws -> LoadedImage {
     if let loadedImage = await MemoryImageCache.shared.getImage(url) {
         return loadedImage
     }
@@ -20,11 +20,7 @@ func loadImage(_ url: URL, proxiedURL: URL? = nil) async throws -> LoadedImage {
         return loadedImage
     }
     
-    let (data, _) = if let proxiedURL {
-        try await URLSession.defaultSession.data(from: proxiedURL)
-    } else { 
-        try await URLSession.defaultSession.data(from: url)
-    }
+    let (data, _) = try await CampusAccess.shared.data(from: url)
     guard let uiImage = UIImage(data: data) else { throw URLError(.badServerResponse) }
     let image = Image(uiImage: uiImage)
     let key = makeImageKey(url)

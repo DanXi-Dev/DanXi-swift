@@ -1,13 +1,13 @@
 import Foundation
 import SwiftSoup
+import Utils
 
 /// API collection that shows classroom occupation status.
 ///
 /// This API uses data from `http://10.64.130.6/`, which can only be accessed in campus.
-/// To enable users to view course schedules anywhere, we use WebVPN service to access this service
-/// outside campus.
+/// Network access is owned by CampusAccess; this API only builds and parses the request.
 public enum ClassroomAPI {
-    /// Get classroom and schedules in the given building. Authenticate to WebVPN before calling this.
+    /// Get classrooms and schedules in the given building.
     ///
     /// ## API Detail
     ///
@@ -54,10 +54,10 @@ public enum ClassroomAPI {
     /// ```
     public static func getClassrooms(building: Building) async throws -> [Classroom] {
         // get data from server
-        var component = URLComponents(string: "https://webvpn.fudan.edu.cn/http/77726476706e69737468656265737421a1a70fca737e39032e46df/")!
+        var component = URLComponents(string: "http://10.64.130.6/")!
         component.queryItems = [URLQueryItem(name: "b", value: building.rawValue)]
         let url = component.url!
-        let (data, _) = try await URLSession.campusSession.data(from: url)
+        let (data, _) = try await CampusAccess.shared.data(from: url)
         
         var classrooms: [Classroom] = []
         

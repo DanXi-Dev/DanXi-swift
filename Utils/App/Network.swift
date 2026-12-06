@@ -6,34 +6,35 @@ public class RecordedSession {
     
     private let recordNetwork: Bool
     private let plainSession: URLSession
-    private let pulseSession: URLSessionProxy
+    private let pulseSession: URLSessionProxy?
 
     public init() {
         self.recordNetwork = UserDefaults.standard.bool(forKey: "record-network")
-        self.pulseSession = URLSessionProxy(configuration: .default)
+        self.pulseSession = recordNetwork ? URLSessionProxy(configuration: .default) : nil
         self.plainSession = URLSession(configuration: .default)
         
     }
 
     public func data(for request: URLRequest) async throws -> (Data, URLResponse) {
-        if recordNetwork {
-            return try await pulseSession.data(for: request)
+        try await NetworkDiagnostics.shared.measure(request) {
+            if let pulseSession {
+                return try await pulseSession.data(for: request)
+            }
+            return try await plainSession.data(for: request)
         }
-        return try await plainSession.data(for: request)
     }
 
     public func data(from url: URL) async throws -> (Data, URLResponse) {
-        if recordNetwork {
-            return try await pulseSession.data(from: url)
-        }
-        return try await plainSession.data(from: url)
+        try await data(for: URLRequest(url: url))
     }
 
     public func upload(for request: URLRequest, from bodyData: Data) async throws -> (Data, URLResponse) {
-        if recordNetwork {
-            return try await pulseSession.upload(for: request, from: bodyData)
+        try await NetworkDiagnostics.shared.measure(request) {
+            if let pulseSession {
+                return try await pulseSession.upload(for: request, from: bodyData)
+            }
+            return try await plainSession.upload(for: request, from: bodyData)
         }
-        return try await plainSession.upload(for: request, from: bodyData)
     }
 }
 

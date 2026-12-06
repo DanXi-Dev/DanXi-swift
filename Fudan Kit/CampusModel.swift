@@ -79,12 +79,12 @@ public class CampusModel: ObservableObject {
     }
     
     public func logout() {
+        if let username = CredentialStore.shared.credential?.username { try? UISAccountSession.remove(username: username) }
         CredentialStore.shared.credential = nil
         loggedIn = false
         
         // remove all cookies
         HTTPCookieStorage.shared.removeCookies(since: Date.distantPast)
-        WebVPNCookieStore.clear()
         
         let clearableStores = self.clearableStores
         // clear cache

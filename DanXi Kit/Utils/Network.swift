@@ -33,7 +33,7 @@ func requestWithData(_ path: String, base: URL, protected: Bool = true, params: 
     let (data, response) = if protected {
         try await Authenticator.shared.authenticate(request: request)
     } else {
-        try await Proxy.shared.data(for: request)
+        try await CampusAccess.shared.data(for: request, expectsJSON: true)
     }
     
     guard let httpResponse = response as? HTTPURLResponse else {

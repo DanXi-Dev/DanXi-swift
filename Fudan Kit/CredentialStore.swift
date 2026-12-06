@@ -1,7 +1,7 @@
 import Foundation
 import KeychainAccess
 
-public struct Credential: Equatable {
+public struct Credential: Equatable, Sendable {
     public let username: String
     public let password: String
 
