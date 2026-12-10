@@ -52,14 +52,19 @@ public actor Authenticator {
         throw CampusError.loginFailed
     }
 
-    public func authenticateRequest(request: URLRequest, loginURL: URL, forceRelogin: Bool = false) async throws -> (Data, URLResponse) {
+    public func authenticateRequest(
+        request: URLRequest,
+        loginURL: URL,
+        forceRelogin: Bool = false,
+        transport: AuthenticationAPI.RequestTransport? = nil
+    ) async throws -> (Data, URLResponse) {
         guard let host = request.url?.host else { throw LocatableError() }
         
         if (!isLogged(host: host) || forceRelogin)  {
-            _ = try await performAuthenticate(url: loginURL)
+            _ = try await performAuthenticate(url: loginURL, transport: transport)
         }
         
-        if let retried = try await directFetch(request: request) {
+        if let retried = try await directFetch(request: request, transport: transport) {
             return retried
         }
 
@@ -98,12 +103,15 @@ public actor Authenticator {
     }
 
     /// Perform the SSO login against the authorization center.
-    private func performAuthenticate(url: URL) async throws -> (Data, URLResponse) {
+    private func performAuthenticate(
+        url: URL,
+        transport: AuthenticationAPI.RequestTransport? = nil
+    ) async throws -> (Data, URLResponse) {
         guard let host = url.host() else { throw LocatableError() }
         let session = session(for: url)
         
         let (data, response) = try await withSerialTask {
-            try await AuthenticationAPI.authenticate(url, session: session)
+            try await AuthenticationAPI.authenticate(url, session: session, transport: transport)
         }
 
         guard response.url?.host != Self.loginHost else {
@@ -115,9 +123,14 @@ public actor Authenticator {
     }
 
     
-    private func directFetch(request: URLRequest) async throws -> (Data, URLResponse)? {
+    private func directFetch(
+        request: URLRequest,
+        transport: AuthenticationAPI.RequestTransport? = nil
+    ) async throws -> (Data, URLResponse)? {
         let (data, response): (Data, URLResponse)
-        if let url = request.url, let session = session(for: url) {
+        if let transport {
+            (data, response) = try await transport(request)
+        } else if let url = request.url, let session = session(for: url) {
             (data, response) = try await session.data(for: request)
         } else {
             (data, response) = try await URLSession.campusSession.data(for: request)

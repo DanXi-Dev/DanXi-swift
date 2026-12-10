@@ -46,6 +46,7 @@ public class CampusModel: ObservableObject {
 
         HTTPCookieStorage.shared.removeCookies(since: Date.distantPast)
         await Authenticator.shared.resetLoginStatus()
+        await SportsReservationSession.shared.reset()
 
         do {
             let accepted: Bool
@@ -65,6 +66,7 @@ public class CampusModel: ObservableObject {
             loggedIn = false
             HTTPCookieStorage.shared.removeCookies(since: Date.distantPast)
             await Authenticator.shared.resetLoginStatus()
+            await SportsReservationSession.shared.reset()
             throw error
         }
     }
@@ -90,6 +92,7 @@ public class CampusModel: ObservableObject {
         // clear cache
         Task(priority: .background) {
             await Authenticator.shared.resetLoginStatus()
+            await SportsReservationSession.shared.reset()
             for store in clearableStores {
                 try? await store.clearCache()
             }
