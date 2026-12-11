@@ -22,6 +22,9 @@ struct PayPage: View {
     @State private var currentDate = Date()
     @State private var refreshTimer: Timer?
     @State private var loadTask: Task<Void, Never>?
+#if os(iOS)
+    @State private var previousBrightness: CGFloat?
+#endif
 
     private var secondsRemaining: Int {
         guard let expirationDate else { return 0 }
@@ -199,10 +202,22 @@ struct PayPage: View {
         #endif
         .environment(\.colorScheme, .light)
         .onAppear {
+            #if os(iOS)
+            if UIDevice.current.userInterfaceIdiom == .phone, previousBrightness == nil {
+                previousBrightness = UIScreen.main.brightness
+                UIScreen.main.brightness = 1
+            }
+            #endif
             startRefreshing()
         }
         .onDisappear {
             stopRefreshing()
+            #if os(iOS)
+            if let previousBrightness {
+                UIScreen.main.brightness = previousBrightness
+                self.previousBrightness = nil
+            }
+            #endif
         }
     }
 }
