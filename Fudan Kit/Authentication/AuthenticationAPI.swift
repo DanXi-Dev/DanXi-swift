@@ -5,7 +5,7 @@ import SwiftyJSON
 import Utils
 
 public enum AuthenticationAPI {
-    private static let idURL = URL(string: "https://id.fudan.edu.cn")!
+    static let idURL = URL(string: "https://id.fudan.edu.cn")!
     private static let credentialCheckURL = URL(string: "https://id.fudan.edu.cn/api-uc/oauth2/authorization/bam")!
 
     /// Keep the image and its authentication chain together until submission.
@@ -37,51 +37,35 @@ public enum AuthenticationAPI {
         let session = URLSession(configuration: .ephemeral)
         defer { session.invalidateAndCancel() }
 
-        let firstRequest = constructRequest(credentialCheckURL)
-        let (firstData, firstResponse) = try await data(for: firstRequest, session: session)
+        let (parameters, captcha) = try await prepareCredentialCheck(username: username, session: session)
+        guard captcha == nil else { throw CampusError.needCaptcha }
+        return try await finishCredentialCheck(username: username, password: password, parameters: parameters, session: session)
+    }
 
-        guard let redirectedURL = firstResponse.url,
-              redirectedURL.host() == idURL.host() else {
-            throw LocatableError()
-        }
-
-        // An ephemeral session should always reach the login page. If the ID
-        // server unexpectedly returns an authentication result directly, finish
-        // that flow but do not treat it as validation of the supplied credential.
-        if let document = try? decodeHTMLDocument(firstData),
-           let authenticationRequest = try? constructAuthenticationResultRequest(document: document) {
-            _ = try await data(for: authenticationRequest, session: session)
+    static func prepareCredentialCheck(username: String, session: URLSession) async throws -> (Parameters, Data?) {
+        let (data, response) = try await self.data(for: constructRequest(credentialCheckURL), session: session)
+        guard let url = response.url, url.host == idURL.host else { throw LocatableError() }
+        // A fresh session must validate the supplied account's password.
+        if let document = try? decodeHTMLDocument(data),
+           let request = try? constructAuthenticationResultRequest(document: document) {
+            _ = try await self.data(for: request, session: session)
             throw CampusError.loginFailed
         }
+        let parameters = try await getParams(url: url, session: session)
+        let captcha = try await getCaptcha(parameters: parameters, username: username, session: session)
+        return (parameters, captcha)
+    }
 
-        let parameters = try await getParams(url: redirectedURL, session: session)
-        if try await getCaptcha(parameters: parameters, username: username, session: session) != nil {
-            throw CampusError.needCaptcha
-        }
-        let publicKey = try await getPublicKey(session: session)
-        guard let token = try await encryptAndSubmit(
-            publicKey: publicKey,
-            parameters: parameters,
-            username: username,
-            password: password,
-            session: session
-        ) else {
-            return false
-        }
-
-        // Finish the ID flow as well as checking authExecute's result. This
-        // ensures a successful result represents a complete ID login rather
-        // than only a successful password-encryption request.
+    /// Leaves the authenticated account-center session available to the caller.
+    static func finishCredentialCheck(username: String, password: String, parameters: Parameters,
+                                      verifyCode: String = "", session: URLSession) async throws -> Bool {
+        guard let token = try await encryptAndSubmit(parameters: parameters, username: username, password: password,
+                                                    verifyCode: verifyCode, session: session) else { return false }
         let document = try await postJWToken(token: token, session: session)
-        let authenticationRequest = try constructAuthenticationResultRequest(document: document)
-        let (_, response) = try await data(for: authenticationRequest, session: session)
-
-        guard let responseURL = response.url,
-              responseURL.host() == idURL.host(),
-              !responseURL.path.hasPrefix("/idp/"),
-              !responseURL.path.hasPrefix("/ac/") else {
-            throw CampusError.loginFailed
-        }
+        let request = try constructAuthenticationResultRequest(document: document)
+        let (_, response) = try await data(for: request, session: session)
+        guard let url = response.url, url.host == idURL.host,
+              !url.path.hasPrefix("/idp/"), !url.path.hasPrefix("/ac/") else { throw CampusError.loginFailed }
         return true
     }
 
@@ -111,23 +95,9 @@ public enum AuthenticationAPI {
     /// Submit the answer in the session that produced the image.
     public static func checkUserCredential(password: String, challenge: CaptchaChallenge, verifyCode: String) async throws -> Bool {
         guard challenge.credentialCheck, !verifyCode.isEmpty else { throw LocatableError() }
-        let publicKey = try await getPublicKey(session: challenge.session)
-        guard let token = try await encryptAndSubmit(
-            publicKey: publicKey,
-            parameters: challenge.parameters,
-            username: challenge.username,
-            password: password,
-            verifyCode: verifyCode,
-            session: challenge.session
-        ) else { return false }
-        let document = try await postJWToken(token: token, session: challenge.session)
-        let authenticationRequest = try constructAuthenticationResultRequest(document: document)
-        let (_, response) = try await data(for: authenticationRequest, session: challenge.session)
-        guard let responseURL = response.url,
-              responseURL.host() == idURL.host(),
-              !responseURL.path.hasPrefix("/idp/"),
-              !responseURL.path.hasPrefix("/ac/") else { throw CampusError.loginFailed }
-        return true
+        guard let session = challenge.session else { throw LocatableError() }
+        return try await finishCredentialCheck(username: challenge.username, password: password,
+                                               parameters: challenge.parameters, verifyCode: verifyCode, session: session)
     }
 
     public static func authenticate(_ url: URL, session: URLSession? = nil) async throws -> (Data, URLResponse) {
@@ -158,9 +128,7 @@ public enum AuthenticationAPI {
         if try await getCaptcha(parameters: parameters, username: credential.username, session: session) != nil {
             throw CampusError.needCaptcha
         }
-        let publicKey = try await getPublicKey(session: session)
         guard let token = try await encryptAndSubmit(
-            publicKey: publicKey,
             parameters: parameters,
             username: credential.username,
             password: credential.password,
@@ -193,9 +161,7 @@ public enum AuthenticationAPI {
 
     public static func authenticate(_ challenge: CaptchaChallenge, password: String, verifyCode: String) async throws -> (Data, URLResponse) {
         guard !challenge.credentialCheck, !verifyCode.isEmpty else { throw LocatableError() }
-        let publicKey = try await getPublicKey(session: challenge.session)
         guard let token = try await encryptAndSubmit(
-            publicKey: publicKey,
             parameters: challenge.parameters,
             username: challenge.username,
             password: password,
@@ -247,9 +213,7 @@ public enum AuthenticationAPI {
             if try await getCaptcha(parameters: parameters, username: credential.username, session: session) != nil {
                 throw CampusError.needCaptcha
             }
-            let publicKey = try await getPublicKey(session: session)
             guard let token = try await encryptAndSubmit(
-                publicKey: publicKey,
                 parameters: parameters,
                 username: credential.username,
                 password: credential.password,
@@ -269,29 +233,7 @@ public enum AuthenticationAPI {
     }
 
     private static func getParams(url: URL, session: URLSession? = nil) async throws -> Parameters {
-        // parse URL to get `lck` and `entityId` locally
-        let urlString = url.absoluteString
-        guard let hashRange = urlString.range(of: "#") else {
-            throw LocatableError()
-        }
-        let hashPart = String(urlString[hashRange.upperBound...])
-
-        guard let components = URLComponents(string: idURL.absoluteString + hashPart),
-              let queryItems = components.queryItems else {
-            throw LocatableError()
-        }
-
-        guard let lck = queryItems.first(where: { $0.name == "lck" })?.value,
-              let entityId = queryItems.first(where: { $0.name == "entityId" })?.value else {
-            throw LocatableError()
-        }
-
-        // retrieve `authChainCode` from server
-        let authMethodsURL = idURL.appendingPathComponent("/idp/authn/queryAuthMethods")
-        let request = try constructJSONRequest(authMethodsURL, payload: ["lck": lck, "entityId": entityId])
-        let (data, _) = try await data(for: request, session: session)
-
-        let responseJSON = try JSON(data: data)
+        let (lck, entityId, responseJSON) = try await loginMethods(url: url, session: session)
         guard let authMethodsList = responseJSON["data"].array,
               let passwordJSON = authMethodsList.first(where: { $0["moduleCode"] == "userAndPwd" }),
               let authChainCode = passwordJSON["authChainCode"].string else {
@@ -301,6 +243,19 @@ public enum AuthenticationAPI {
         return Parameters(lck: lck, entityId: entityId, chainCode: authChainCode)
     }
 
+    static func loginMethods(url: URL, session: URLSession?) async throws -> (String, String, JSON) {
+        guard let fragment = URLComponents(url: url, resolvingAgainstBaseURL: false)?.percentEncodedFragment,
+              let items = URLComponents(string: idURL.absoluteString + fragment)?.queryItems,
+              let lck = items.first(where: { $0.name == "lck" })?.value, !lck.isEmpty,
+              let entity = items.first(where: { $0.name == "entityId" })?.value, !entity.isEmpty else {
+            throw LocatableError()
+        }
+        let request = try constructJSONRequest(idURL.appendingPathComponent("/idp/authn/queryAuthMethods"),
+                                               payload: ["lck": lck, "entityId": entity])
+        let (data, _) = try await data(for: request, session: session)
+        return (lck, entity, try JSON(data: data))
+    }
+
     private static func getPublicKey(session: URLSession? = nil) async throws -> PublicKey {
         let url = idURL.appendingPathComponent("/idp/authn/getJsPublicKey")
         let request = constructRequest(url, method: "POST")
@@ -308,6 +263,9 @@ public enum AuthenticationAPI {
         let json = try JSON(data: data)
         guard let encodedKey = json["data"].string else {
             throw LocatableError()
+        }
+        if encodedKey.contains("-----BEGIN PUBLIC KEY-----") {
+            return try PublicKey(pemEncoded: encodedKey)
         }
         return try PublicKey(base64Encoded: encodedKey)
     }
@@ -334,35 +292,14 @@ public enum AuthenticationAPI {
     }
 
     private static func encryptAndSubmit(
-        publicKey: PublicKey,
         parameters: Parameters,
         username: String,
         password: String,
         verifyCode: String = "",
         session: URLSession? = nil
     ) async throws -> String? {
-        let plaintext = try ClearMessage(string: password, using: String.Encoding.utf8)
-        let cipher = try plaintext.encrypted(with: publicKey, padding: .PKCS1)
-        let encryptedPassword = cipher.data.base64EncodedString()
-
-        let payload: [String: Any] = [
-            "authModuleCode": "userAndPwd",
-            "authChainCode": parameters.chainCode,
-            "entityId": parameters.entityId,
-            "requestType": "chain_type",
-            "lck": parameters.lck,
-            "authPara": [
-                "loginName": username,
-                "password": encryptedPassword,
-                "verifyCode": verifyCode
-            ]
-        ]
-
-        let authenticateURL = idURL.appendingPathComponent("/idp/authn/authExecute")
-        let request = try constructJSONRequest(authenticateURL, payload: payload)
-        let (data, _) = try await data(for: request, session: session)
-        let responseJSON = try JSON(data: data)
-
+        let responseJSON = try await submitPassword(parameters: parameters, username: username, password: password,
+                                                    verifyCode: verifyCode, session: session)
         let responseCode = responseJSON["code"].int
         if responseCode == 4333 && verifyCode.isEmpty && !username.isEmpty {
             throw CampusError.needCaptcha
@@ -385,21 +322,49 @@ public enum AuthenticationAPI {
         return token
     }
 
+    static func submitPassword(parameters: Parameters, username: String, password: String,
+                               verifyCode: String = "", session: URLSession?) async throws -> JSON {
+        let publicKey = try await getPublicKey(session: session)
+        let plaintext = try ClearMessage(string: password, using: String.Encoding.utf8)
+        let cipher = try plaintext.encrypted(with: publicKey, padding: .PKCS1)
+        let encryptedPassword = cipher.data.base64EncodedString()
+
+        let payload: [String: Any] = [
+            "authModuleCode": "userAndPwd",
+            "authChainCode": parameters.chainCode,
+            "entityId": parameters.entityId,
+            "requestType": "chain_type",
+            "lck": parameters.lck,
+            "authPara": [
+                "loginName": username,
+                "password": encryptedPassword,
+                "verifyCode": verifyCode
+            ]
+        ]
+
+        let authenticateURL = idURL.appendingPathComponent("/idp/authn/authExecute")
+        let request = try constructJSONRequest(authenticateURL, payload: payload)
+        let (data, _) = try await data(for: request, session: session)
+        return try JSON(data: data)
+    }
+
     private static func postJWToken(token: String, session: URLSession? = nil) async throws -> Document {
+        let (data, _) = try await data(for: loginTokenRequest(token), session: session)
+        return try decodeHTMLDocument(data)
+    }
+
+    static func loginTokenRequest(_ token: String) throws -> URLRequest {
         let loginURL = idURL.appendingPathComponent("/idp/authCenter/authnEngine")
         var request = constructRequest(loginURL, method: "POST")
         request.setValue("application/x-www-form-urlencoded", forHTTPHeaderField: "Content-Type")
         // URLComponents encodes the form value once; constructFormRequest pre-encodes it again.
         var bodyComponents = URLComponents()
         bodyComponents.queryItems = [URLQueryItem(name: "loginToken", value: token)]
-        guard let body = bodyComponents.percentEncodedQuery?.data(using: .utf8) else {
+        guard let body = bodyComponents.percentEncodedQuery?.replacingOccurrences(of: "+", with: "%2B").data(using: .utf8) else {
             throw LocatableError()
         }
         request.httpBody = body
-        let (data, _) = try await data(for: request, session: session)
-
-        let document = try decodeHTMLDocument(data)
-        return document
+        return request
     }
 
     /// Construct the request represented by ID's auto-submit result form.
@@ -407,7 +372,7 @@ public enum AuthenticationAPI {
     /// CAS-style services usually return a GET form containing `ticket`, while
     /// the ID user center uses an OIDC POST form containing fields such as
     /// `code` and `state`. Submitting the form as returned supports both flows.
-    private static func constructAuthenticationResultRequest(document: Document) throws -> URLRequest {
+    static func constructAuthenticationResultRequest(document: Document) throws -> URLRequest {
         guard let form = try document.getElementById("logon"),
               let submitURL = URL(string: try form.attr("action"), relativeTo: idURL)?.absoluteURL else {
             throw LocatableError()
@@ -429,7 +394,7 @@ public enum AuthenticationAPI {
             request.setValue("application/x-www-form-urlencoded", forHTTPHeaderField: "Content-Type")
             var bodyComponents = URLComponents()
             bodyComponents.queryItems = fields.map { URLQueryItem(name: $0.key, value: $0.value) }
-            guard let body = bodyComponents.percentEncodedQuery?.data(using: .utf8) else {
+            guard let body = bodyComponents.percentEncodedQuery?.replacingOccurrences(of: "+", with: "%2B").data(using: .utf8) else {
                 throw LocatableError()
             }
             request.httpBody = body
@@ -458,10 +423,10 @@ public enum AuthenticationAPI {
         }
         return try await URLSession.campusSession.data(from: url)
     }
-}
 
-fileprivate struct Parameters {
-    let lck: String
-    let entityId: String
-    let chainCode: String
+    struct Parameters {
+        let lck: String
+        let entityId: String
+        let chainCode: String
+    }
 }

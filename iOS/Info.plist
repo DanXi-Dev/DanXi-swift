@@ -48,6 +48,10 @@
 	<string>Danta needs to write to your calendar to save your courses events.</string>
 	<key>NSCalendarsWriteOnlyAccessUsageDescription</key>
 	<string>Danta needs to write to your calendar to save your courses events.</string>
+	<key>NSCameraUsageDescription</key>
+	<string>Scan a QR code to import your campus authenticator key.</string>
+	<key>NSFaceIDUsageDescription</key>
+	<string>Verify your identity before exporting your campus authenticator key.</string>
 	<key>NSPhotoLibraryAddUsageDescription</key>
 	<string>Danta needs to write to your photo library to save your images.</string>
 	<key>NSUserActivityTypes</key>
