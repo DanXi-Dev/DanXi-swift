@@ -97,6 +97,7 @@ iOSInjectionProject/
 .vscode/
 
 # Local notes
+/.ai/
 *.local.md
 AGENTS.md
 *.local.har
