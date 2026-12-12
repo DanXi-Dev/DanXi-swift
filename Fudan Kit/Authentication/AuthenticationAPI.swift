@@ -5,6 +5,10 @@ import SwiftyJSON
 import Utils
 
 public enum AuthenticationAPI {
+    /// Optional transport for the target service's entry and SSO callback requests.
+    /// Requests to the identity provider continue to use the authentication session.
+    public typealias RequestTransport = @Sendable (URLRequest) async throws -> (Data, URLResponse)
+
     private static let idURL = URL(string: "https://id.fudan.edu.cn")!
     private static let credentialCheckURL = URL(string: "https://id.fudan.edu.cn/api-uc/oauth2/authorization/bam")!
 
@@ -130,9 +134,19 @@ public enum AuthenticationAPI {
         return true
     }
 
-    public static func authenticate(_ url: URL, session: URLSession? = nil) async throws -> (Data, URLResponse) {
+    public static func authenticate(
+        _ url: URL,
+        session: URLSession? = nil,
+        transport: RequestTransport? = nil
+    ) async throws -> (Data, URLResponse) {
+        let fetch: RequestTransport = { request in
+            if let transport, request.url?.host == url.host {
+                return try await transport(request)
+            }
+            return try await data(for: request, session: session)
+        }
         let firstRequest = constructRequest(url)
-        let (firstData, firstResponse) = try await data(for: firstRequest, session: session)
+        let (firstData, firstResponse) = try await fetch(firstRequest)
 
         // already authenticated, no further action required
         if firstResponse.url?.host() == url.host() {
@@ -147,7 +161,7 @@ public enum AuthenticationAPI {
         // check if is already authenticated, and an authentication result is returned
         if let document = try? decodeHTMLDocument(firstData),
            let authenticationRequest = try? constructAuthenticationResultRequest(document: document) {
-            return try await data(for: authenticationRequest, session: session)
+            return try await fetch(authenticationRequest)
         }
 
         // full authentication process
@@ -170,7 +184,7 @@ public enum AuthenticationAPI {
         }
         let document = try await postJWToken(token: token, session: session)
         let authenticationRequest = try constructAuthenticationResultRequest(document: document)
-        let (data, response) = try await data(for: authenticationRequest, session: session)
+        let (data, response) = try await fetch(authenticationRequest)
         return (data, response)
     }
 
