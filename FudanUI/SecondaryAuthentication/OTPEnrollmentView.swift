@@ -2,6 +2,13 @@
 import SwiftUI
 import FudanKit
 
+func verificationErrorMessage(_ error: Error) -> String {
+    if error is URLError {
+        return String(localized: "Check your network connection and try again.", bundle: .module)
+    }
+    return error.localizedDescription
+}
+
 public struct OTPEnrollmentButton: View {
     private let account: String
     private let onChange: () -> Void
@@ -18,12 +25,12 @@ public struct OTPEnrollmentButton: View {
             LabeledContent {
                 Text(bindingStatus ?? "").foregroundStyle(.secondary)
             } label: {
-                Label { Text("校园动态口令").foregroundStyle(.primary) }
+                Label { Text("One-Time Password", bundle: .module).foregroundStyle(.primary) }
                 icon: { Image(systemName: "key.horizontal").foregroundStyle(Color.accentColor) }
             }
+            .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .contentShape(Rectangle())
         .onAppear(perform: refreshStatus)
         .sheet(isPresented: $isPresented, onDismiss: {
             refreshStatus()
@@ -34,37 +41,36 @@ public struct OTPEnrollmentButton: View {
     }
 
     private func refreshStatus() {
-        do { bindingStatus = try OTPKeyStore.load(for: account) == nil ? "去绑定" : "已绑定" }
-        catch { bindingStatus = "状态未知" }
+        do {
+            bindingStatus = try OTPKeyStore.load(for: account) == nil
+                ? String(localized: "Set Up", bundle: .module)
+                : String(localized: "Enabled", bundle: .module)
+        } catch {
+            bindingStatus = String(localized: "Unknown", bundle: .module)
+        }
     }
 }
 
 public struct OTPEnrollmentView: View {
-    private enum Page: String {
-        case choose = "绑定动态口令"
-        case phone = "手机验证"
-        case importing = "导入已有密钥"
-        case manage = "校园动态口令"
-        case export = "导出 TOTP 密钥"
+    private enum Destination: Hashable {
+        case importing, export
     }
 
     @Environment(\.dismiss) private var dismiss
-    @Environment(\.scenePhase) private var scenePhase
     private let account: String
     private let onBound: (() -> Void)?
-    @State private var page: Page?
+    @State private var path: [Destination] = []
+    @State private var isBound: Bool?
+    @State private var error: String?
     @State private var enrollment: OTPEnrollment?
     @State private var preparation: OTPEnrollment.Preparation?
     @State private var sms = ""
     @State private var captcha = ""
-    @State private var input = ""
-    @State private var importImage: Data?
     @State private var puzzle: SecondaryAuthentication.Puzzle?
     @State private var refreshRequired = false
     @State private var retryAt = Date.distantPast
     @State private var busy = false
-    @State private var error: String?
-    @State private var exportedKey: OTPKey?
+    @State private var reload = UUID()
     @State private var confirmRemove = false
 
     public init(account: String, onBound: (() -> Void)? = nil) {
@@ -73,69 +79,62 @@ public struct OTPEnrollmentView: View {
     }
 
     public var body: some View {
-        NavigationStack {
+        NavigationStack(path: $path) {
             Form {
-                Group {
-                    switch page {
-                    case .choose: choices
-                    case .phone: phoneForm
-                    case .importing:
-                        OTPImportSection(input: $input, error: $error)
-                        if let importImage {
-                            Section {
-                                NativeImage(data: importImage).frame(maxHeight: 70)
-                                TextField("图形验证码", text: $captcha).autocorrectionDisabled()
-                            }
-                        }
-                    case .manage: management
-                    case .export:
-                        if scenePhase == .active, let exportedKey {
-                            OTPExportSection(key: exportedKey, account: account)
-                        }
-                    case nil:
-                        if error != nil { Button("重试", action: loadStatus) }
-                    }
-                }.disabled(busy)
-                if busy { ProgressView() }
+                if isBound == false {
+                    phoneForm
+                } else if isBound == true {
+                    management.disabled(busy)
+                } else if error != nil {
+                    Button(String(localized: "Retry", bundle: .module), action: loadStatus)
+                }
                 if let error, puzzle == nil { Text(error).foregroundStyle(.red) }
             }
-            .navigationTitle(page?.rawValue ?? "校园动态口令")
+            .navigationTitle(isBound == false
+                ? String(localized: "Set Up One-Time Password", bundle: .module)
+                : String(localized: "One-Time Password", bundle: .module))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button(page == .phone || page == .importing || page == .export ? "返回" : "关闭", action: back)
+                    Button(String(localized: "Close", bundle: .module)) { dismiss() }
                         .disabled(busy)
                 }
                 ToolbarItem(placement: .confirmationAction) {
-                    if page == .phone {
-                        Button("绑定") {
+                    if isBound == false {
+                        Button(String(localized: "Set Up", bundle: .module)) {
                             run {
                                 guard let enrollment else { throw SecondaryAuthentication.Failure.expired }
-                                try await enrollment.bind(smsCode: sms)
+                                try await enrollment.bind(smsCode: sms.trimmingCharacters(in: .whitespacesAndNewlines))
                                 complete()
                             }
-                        }.bold().disabled(busy || !hasSent || sms.isEmpty)
-                    } else if page == .importing {
-                        Button("保存", action: saveImport).bold()
-                            .disabled(busy || input.isEmpty || (importImage != nil && captcha.isEmpty))
+                        }.bold().disabled(busy || !hasSent || sms.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                     }
                 }
             }
-            .interactiveDismissDisabled(busy)
-            .onAppear { if page == nil { loadStatus() } }
-            .onChange(of: scenePhase) { phase in
-                if phase != .active, page == .export { back() }
+            .navigationDestination(for: Destination.self) { destination in
+                switch destination {
+                case .importing:
+                    OTPImportView(account: account, onBound: complete)
+                case .export:
+                    OTPExportView(account: account)
+                }
             }
-            .confirmationDialog("移除此设备保存的密钥？", isPresented: $confirmRemove) {
-                Button("移除本机密钥", role: .destructive) {
+            .interactiveDismissDisabled(busy)
+            .onAppear { if isBound == nil { loadStatus() } }
+            .alert(String(localized: "Remove the key from this device?", bundle: .module), isPresented: $confirmRemove) {
+                Button(String(localized: "Cancel", bundle: .module), role: .cancel) {}
+                Button(String(localized: "Remove", bundle: .module), role: .destructive) {
                     do { try OTPKeyStore.remove(for: account); dismiss() }
                     catch { self.error = error.localizedDescription }
                 }
-            } message: { Text("其他设备仍可使用此密钥。") }
-            .sheet(item: $puzzle) { challenge in
+            } message: { Text("This device will stop generating codes. Other devices won’t be affected.", bundle: .module) }
+            .sheet(item: $puzzle, onDismiss: {
+                if puzzle == nil { error = nil }
+            }) { challenge in
                 PuzzleSheet(puzzle: challenge, busy: busy, needsRefresh: refreshRequired, error: error) {
                     run {
                         guard let enrollment else { throw SecondaryAuthentication.Failure.expired }
+                        refreshRequired = true
                         puzzle = try await enrollment.refreshPuzzle()
                         refreshRequired = false
                     }
@@ -150,33 +149,37 @@ public struct OTPEnrollmentView: View {
         }
     }
 
-    private var choices: some View {
-        Section {
-            Button {
-                page = .phone
-                preparePhone()
-            } label: { Label("通过手机验证绑定", systemImage: "iphone") }
-            .alignmentGuide(.listRowSeparatorLeading) { $0[.leading] }
-            Button { page = .importing } label: { Label("导入已有密钥", systemImage: "key.horizontal") }
-                .alignmentGuide(.listRowSeparatorLeading) { $0[.leading] }
-        }
-    }
-
     @ViewBuilder private var management: some View {
         Section {
-            Label("已绑定动态口令", systemImage: "checkmark.circle")
-                .alignmentGuide(.listRowSeparatorLeading) { $0[.leading] }
-            Button("导出 TOTP 密钥") {
-                run {
-                    let key = try await OTPExportSection.authorize(account: account)
-                    guard scenePhase != .background else { return }
-                    exportedKey = key
-                    page = .export
-                }
+            VStack(spacing: 8) {
+                Image(systemName: "key.horizontal.fill")
+                    .font(.system(size: 32, weight: .medium))
+                    .foregroundStyle(.white)
+                    .frame(width: 60, height: 60)
+                    .background(.tint, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                    .accessibilityHidden(true)
+                    .padding(.bottom, 6)
+                Text("One-time password enabled", bundle: .module)
+                    .font(.title2.bold())
+                    .accessibilityAddTraits(.isHeader)
+                Text("A one-time password is a code that changes regularly. It lets you access campus features that require two-step verification. You can also export the key for use in another password manager.", bundle: .module)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
             }
+            .multilineTextAlignment(.center)
+            .frame(maxWidth: .infinity)
+            .padding(.vertical, 12)
         }
         Section {
-            Button("移除本机密钥", role: .destructive) { confirmRemove = true }
+            Button { path.append(.export) } label: {
+                Text("Export Key", bundle: .module)
+                    .frame(maxWidth: .infinity)
+            }
+            .alignmentGuide(.listRowSeparatorLeading) { $0[.leading] }
+            Button(role: .destructive) { confirmRemove = true } label: {
+                Text("Remove Key from This Device", bundle: .module)
+                    .frame(maxWidth: .infinity)
+            }
         }
     }
 
@@ -190,105 +193,124 @@ public struct OTPEnrollmentView: View {
         if case .loginCaptcha(let image) = preparation {
             Section {
                 HStack(spacing: 10) {
-                    TextField("图形验证码", text: $captcha)
+                    TextField(String(localized: "Image Code", bundle: .module), text: $captcha)
                         .autocorrectionDisabled().textInputAutocapitalization(.characters)
-                    Button(action: preparePhone) {
+                    Button(action: reloadPhone) {
                         NativeImage(data: image).frame(width: 108, height: 38)
-                    }.buttonStyle(.plain).accessibilityLabel("更换图形验证码")
-                    Button("验证") {
+                    }.buttonStyle(.plain).accessibilityLabel(String(localized: "Reload Image Code", bundle: .module))
+                    Button(String(localized: "Verify", bundle: .module)) {
                         run {
                             guard let enrollment else { throw SecondaryAuthentication.Failure.expired }
-                            preparation = try await enrollment.signIn(imageCode: captcha)
+                            preparation = try await enrollment.signIn(imageCode: captcha.trimmingCharacters(in: .whitespacesAndNewlines))
                             captcha = ""
                         }
-                    }.buttonStyle(.bordered).controlSize(.small).disabled(captcha.isEmpty)
-                }
-            } footer: { Text("轻点图片更换验证码。") }
+                    }.buttonStyle(.bordered).controlSize(.small).disabled(captcha.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                }.disabled(busy)
+            } footer: { Text("Tap the image for a new code.", bundle: .module) }
         }
-        if preparation == nil, !busy {
-            Button("重新连接账号安全中心", action: preparePhone)
-        } else {
-            Section {
-                VStack(spacing: 0) {
-                    LabeledContent("接收手机号", value: mobile ?? "待验证").privacySensitive().frame(minHeight: 52)
-                    Divider()
-                    HStack(spacing: 12) {
-                        TextField("短信验证码", text: $sms)
-                            .keyboardType(.numberPad).textContentType(.oneTimeCode).disabled(!hasSent)
-                        TimelineView(.periodic(from: .now, by: 1)) { tick in
-                            let seconds = max(0, Int(ceil(retryAt.timeIntervalSince(tick.date))))
-                            Button(seconds > 0 ? "\(seconds) 秒后重发" : "获取验证码") {
-                                run {
-                                    guard let enrollment else { throw SecondaryAuthentication.Failure.expired }
-                                    delivery(try await enrollment.requestSMS())
-                                }
+        Section {
+            VStack(spacing: 0) {
+                LabeledContent {
+                    if preparation == nil, error == nil {
+                        ProgressView()
+                    } else {
+                        Text(mobile ?? String(localized: "Pending verification", bundle: .module))
+                    }
+                } label: {
+                    Text("Phone Number", bundle: .module)
+                }
+                .privacySensitive().frame(minHeight: 52)
+                Divider()
+                HStack(spacing: 12) {
+                    TextField(String(localized: "SMS Code", bundle: .module), text: $sms)
+                        .keyboardType(.numberPad).textContentType(.oneTimeCode).disabled(!hasSent)
+                    TimelineView(.periodic(from: .now, by: 1)) { tick in
+                        let seconds = max(0, Int(ceil(retryAt.timeIntervalSince(tick.date))))
+                        let title = seconds > 0
+                            ? String(localized: "Resend in \(seconds)s", bundle: .module)
+                            : String(localized: "Get Code", bundle: .module)
+                        Button(title) {
+                            run {
+                                guard let enrollment else { throw SecondaryAuthentication.Failure.expired }
+                                delivery(try await enrollment.requestSMS())
                             }
-                            .buttonStyle(.bordered).buttonBorderShape(.capsule).controlSize(.small)
-                            .monospacedDigit().fixedSize(horizontal: true, vertical: false)
-                            .disabled(mobile == nil || seconds > 0)
                         }
-                    }.frame(minHeight: 52)
-                }.listRowInsets(EdgeInsets(top: 0, leading: 16, bottom: 0, trailing: 16))
+                        .buttonStyle(.bordered).buttonBorderShape(.capsule).controlSize(.small)
+                        .monospacedDigit().fixedSize(horizontal: true, vertical: false)
+                        .disabled(mobile == nil || seconds > 0)
+                    }
+                }.frame(minHeight: 52)
+            }.listRowInsets(EdgeInsets(top: 0, leading: 16, bottom: 0, trailing: 16))
+            .disabled(busy)
+        }
+        .task(id: reload) {
+            guard preparation == nil else { return }
+            await preparePhone()
+        }
+        if #available(iOS 17.0, *) {
+            existingKeySection
+                .navigationLinkIndicatorVisibility(.hidden)
+                .listSectionSpacing(2)
+        } else {
+            existingKeySection
+        }
+        if preparation == nil, error != nil {
+            Button(String(localized: "Reconnect to Account Security", bundle: .module)) { reload = UUID() }
+        }
+        if busy { ProgressView() }
+    }
+
+    private var existingKeySection: some View {
+        Section {
+            NavigationLink(value: Destination.importing) {
+                Text("Use Existing Key", bundle: .module)
+                    .font(.footnote)
+                    .foregroundStyle(.tint)
+                    .frame(minHeight: 44)
             }
+            .disabled(busy)
+            .listRowInsets(EdgeInsets(top: 0, leading: 16, bottom: 0, trailing: 16))
+            .listRowBackground(Color.clear)
         }
     }
 
     private func loadStatus() {
         error = nil
-        do { page = try OTPKeyStore.load(for: account) == nil ? .choose : .manage }
+        do { isBound = try OTPKeyStore.load(for: account) != nil }
         catch { self.error = error.localizedDescription }
     }
 
-    private func back() {
-        if page == .export {
-            exportedKey = nil
-            page = .manage
-        } else if page == .phone || page == .importing {
-            clearInput()
-            page = .choose
-        } else {
-            dismiss()
-        }
-        error = nil
-    }
-
-    private func clearInput() {
+    private func complete() {
         enrollment = nil
         preparation = nil
-        importImage = nil
-        input = ""
-        captcha = ""
         sms = ""
-        retryAt = .distantPast
-    }
-
-    private func complete() {
-        clearInput()
-        page = .manage
+        captcha = ""
+        error = nil
+        isBound = true
+        path.removeAll()
         onBound?()
     }
 
-    private func preparePhone() {
-        run {
-            clearInput()
-            let flow = try OTPEnrollment(account: account)
-            enrollment = flow
-            preparation = try await flow.prepare()
-        }
+    private func reloadPhone() {
+        preparation = nil
+        reload = UUID()
     }
 
-    private func saveImport() {
-        run {
-            let flow = try enrollment ?? OTPEnrollment(account: account)
+    @MainActor private func preparePhone() async {
+        error = nil
+        enrollment = nil
+        preparation = nil
+        captcha = ""
+        sms = ""
+        retryAt = .distantPast
+        do {
+            let flow = try OTPEnrollment(account: account)
+            let result = try await flow.prepare()
+            try Task.checkCancellation()
             enrollment = flow
-            let answer = captcha
-            captcha = ""
-            importImage = nil
-            if let image = try await flow.importKey(input, imageCode: answer) {
-                importImage = image
-            } else {
-                complete()
-            }
+            preparation = result
+        } catch {
+            if !Task.isCancelled { self.error = verificationErrorMessage(error) }
         }
     }
 
@@ -299,7 +321,7 @@ public struct OTPEnrollmentView: View {
         Task { @MainActor in
             defer { busy = false }
             do { try await action() }
-            catch { self.error = error.localizedDescription }
+            catch { self.error = verificationErrorMessage(error) }
         }
     }
 

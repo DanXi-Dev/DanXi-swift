@@ -1,6 +1,7 @@
 #if os(iOS)
 import SwiftUI
 import FudanKit
+import ViewUtils
 import CoreImage.CIFilterBuiltins
 import LocalAuthentication
 #if !targetEnvironment(macCatalyst)
@@ -8,7 +9,71 @@ import AVFoundation
 import VisionKit
 #endif
 
-struct OTPImportSection: View {
+struct OTPImportView: View {
+    let account: String
+    let onBound: () -> Void
+    @State private var enrollment: OTPEnrollment?
+    @State private var input = ""
+    @State private var captcha = ""
+    @State private var image: Data?
+    @State private var busy = false
+    @State private var error: String?
+
+    var body: some View {
+        Form {
+            Group {
+                OTPImportSection(input: $input, error: $error)
+                if let image {
+                    Section {
+                        NativeImage(data: image).frame(maxHeight: 70)
+                        TextField(String(localized: "Image Code", bundle: .module), text: $captcha)
+                            .autocorrectionDisabled()
+                    }
+                }
+            }.disabled(busy)
+            if busy { ProgressView() }
+            if let error { Text(error).foregroundStyle(.red) }
+        }
+        .navigationTitle(String(localized: "Import Existing Key", bundle: .module))
+        .navigationBarTitleDisplayMode(.inline)
+        .onChange(of: input) { _ in
+            image = nil
+            captcha = ""
+            enrollment = nil
+        }
+        .navigationBarBackButtonHidden(busy)
+        .interactiveDismissDisabled(busy)
+        .toolbar {
+            ToolbarItem(placement: .confirmationAction) {
+                Button(String(localized: "Save", bundle: .module), action: save).bold()
+                    .disabled(busy || input.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+                        || (image != nil && captcha.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty))
+            }
+        }
+    }
+
+    private func save() {
+        guard !busy else { return }
+        busy = true
+        error = nil
+        Task { @MainActor in
+            defer { busy = false }
+            do {
+                let flow = try enrollment ?? OTPEnrollment(account: account)
+                enrollment = flow
+                let answer = captcha.trimmingCharacters(in: .whitespacesAndNewlines)
+                captcha = ""
+                image = nil
+                image = try await flow.importKey(input, imageCode: answer)
+                if image == nil { onBound() }
+            } catch {
+                self.error = verificationErrorMessage(error)
+            }
+        }
+    }
+}
+
+private struct OTPImportSection: View {
     @Binding var input: String
     @Binding var error: String?
     @State private var scanned = false
@@ -18,7 +83,7 @@ struct OTPImportSection: View {
         Section {
             VStack(alignment: .leading, spacing: 0) {
                 HStack {
-                    SecureField("粘贴或输入密钥", text: Binding(get: { input }, set: { setInput($0) }))
+                    SecureField(String(localized: "Paste or enter your key", bundle: .module), text: Binding(get: { input }, set: { setInput($0) }))
                         .textInputAutocapitalization(.never)
                         .autocorrectionDisabled()
                         .privacySensitive()
@@ -34,13 +99,16 @@ struct OTPImportSection: View {
                     Button {
                         Task {
                             guard await AVCaptureDevice.requestAccess(for: .video), DataScannerViewController.isAvailable else {
-                                error = "无法使用相机，请检查相机权限或手动输入密钥。"
+                                error = String(localized: "Camera unavailable. Check camera access or enter the key manually.", bundle: .module)
                                 return
                             }
                             scanning = true
                         }
                     } label: {
-                        Label(scanned ? "重新扫描" : "扫描绑定二维码", systemImage: "qrcode.viewfinder")
+                        let title = scanned
+                            ? String(localized: "Scan Again", bundle: .module)
+                            : String(localized: "Scan QR Code", bundle: .module)
+                        Label(title, systemImage: "qrcode.viewfinder")
                             .frame(maxWidth: .infinity, minHeight: 52, alignment: .leading)
                             .contentShape(Rectangle())
                     }.buttonStyle(.borderless)
@@ -48,28 +116,36 @@ struct OTPImportSection: View {
                 #endif
             }
             .listRowInsets(EdgeInsets(top: 0, leading: 16, bottom: 0, trailing: 16))
-        } header: { Text("TOTP 密钥") } footer: {
+        } header: { Text("Key", bundle: .module) } footer: {
             if scanned {
-                Label("已识别绑定二维码", systemImage: "checkmark.circle.fill").foregroundStyle(.green)
+                Label(String(localized: "QR code recognized", bundle: .module), systemImage: "checkmark.circle.fill").foregroundStyle(.green)
             } else {
-                Text("请勿输入六位动态口令。")
+                Text("Enter the key used for setup. The six-digit code won’t work.", bundle: .module)
             }
         }
         #if !targetEnvironment(macCatalyst)
         .sheet(isPresented: $scanning) {
             NavigationStack {
                 OTPScanner { value in
+                    guard scanning else { return }
                     scanning = false
-                    guard let value else { error = "无法扫描二维码，请手动输入密钥。"; return }
+                    guard let value else {
+                        error = String(localized: "Could not scan the QR code. Enter the key manually.", bundle: .module)
+                        return
+                    }
                     do {
                         _ = try OTPKey(value)
                         setInput(value)
                         scanned = true
                     } catch { self.error = error.localizedDescription }
                 }
-                .navigationTitle("扫描绑定二维码")
+                .navigationTitle(String(localized: "Scan QR Code", bundle: .module))
                 .navigationBarTitleDisplayMode(.inline)
-                .toolbar { ToolbarItem(placement: .cancellationAction) { Button("取消") { scanning = false } } }
+                .toolbar {
+                    ToolbarItem(placement: .cancellationAction) {
+                        Button(String(localized: "Cancel", bundle: .module)) { scanning = false }
+                    }
+                }
             }
         }
         #endif
@@ -133,24 +209,83 @@ private struct OTPScanner: UIViewControllerRepresentable {
 }
 #endif
 
-struct OTPExportSection: View {
-    let key: OTPKey
+struct OTPExportView: View {
+    @Environment(\.dismiss) private var dismiss
+    @Environment(\.scenePhase) private var scenePhase
+    @State private var authentication: LAContext?
+    @State private var revealed = false
     let account: String
-    @State private var copied = false
 
-    static func authorize(account: String) async throws -> OTPKey {
-        let context = LAContext()
-        guard try await context.evaluatePolicy(.deviceOwnerAuthentication, localizedReason: "导出校园动态口令密钥"),
-              CredentialStore.shared.credential?.username == account,
-              let key = try OTPKeyStore.load(for: account) else { throw CampusError.credentialNotFound }
-        return key
+    var body: some View {
+        AsyncContentView(animation: .default) {
+            try await load()
+        } content: { key in
+            if let key {
+                Form {
+                    if scenePhase == .active {
+                        OTPExportSection(secret: key.secret, qr: key.qr)
+                            .onAppear { revealed = true }
+                    }
+                }
+            } else {
+                Color.clear.onAppear { dismiss() }
+            }
+        }
+        .navigationTitle(String(localized: "Export Key", bundle: .module))
+        .navigationBarTitleDisplayMode(.inline)
+        .onDisappear { authentication?.invalidate() }
+        .onChange(of: scenePhase) { phase in
+            // Face ID can temporarily make the scene inactive before the key is shown.
+            if phase == .background || (phase == .inactive && revealed) {
+                dismiss()
+            }
+        }
     }
 
-    private var qr: CGImage? {
-        let filter = CIFilter.qrCodeGenerator()
-        filter.message = Data(key.provisioningURL(account: account).utf8)
-        guard let image = filter.outputImage else { return nil }
-        return CIContext().createCGImage(image, from: image.extent)
+    @MainActor private func load() async throws -> ExportedKey? {
+        let context = LAContext()
+        authentication = context
+        defer { authentication = nil }
+        let reason = String(localized: "Verify your identity to export the key.", bundle: .module)
+        do {
+            guard try await context.evaluatePolicy(.deviceOwnerAuthentication, localizedReason: reason) else { return nil }
+        } catch let error as LAError where [.userCancel, .systemCancel, .appCancel].contains(error.code) {
+            return nil
+        }
+        guard CredentialStore.shared.credential?.username == account else { throw CampusError.credentialNotFound }
+        let result = try await ExportedKey.load(account: account)
+        guard CredentialStore.shared.credential?.username == account else { throw CampusError.credentialNotFound }
+        return result
+    }
+
+    private struct ExportedKey: Sendable {
+        let secret: String
+        let qr: CGImage?
+
+        nonisolated static func load(account: String) async throws -> Self {
+            guard let key = try OTPKeyStore.load(for: account) else { throw CampusError.credentialNotFound }
+            let filter = CIFilter.qrCodeGenerator()
+            filter.message = Data(key.provisioningURL(account: account).utf8)
+            let qr = filter.outputImage.flatMap { CIContext().createCGImage($0, from: $0.extent) }
+            return Self(secret: key.base32Secret, qr: qr)
+        }
+    }
+}
+
+private struct OTPExportSection: View {
+    let secret: String
+    let qr: CGImage?
+    @State private var copied = false
+
+    private var formattedSecret: String {
+        var result = ""
+        for (index, character) in secret.enumerated() {
+            if index > 0, index.isMultiple(of: 4) {
+                result += index.isMultiple(of: 16) ? "\n" : " "
+            }
+            result.append(character)
+        }
+        return result
     }
 
     var body: some View {
@@ -159,28 +294,47 @@ struct OTPExportSection: View {
                 if let qr {
                     Image(decorative: qr, scale: 1)
                         .interpolation(.none).resizable().scaledToFit()
-                        .frame(width: 172, height: 172).padding(12).background(.white)
-                        .padding(.vertical, 8)
+                        .frame(maxWidth: 196)
+                        .padding(16)
+                        .background(.white, in: RoundedRectangle(cornerRadius: 16))
+                        .padding(.vertical, 20)
                     Divider()
                 }
-                HStack {
-                    Text("设置密钥").fixedSize()
-                    Spacer(minLength: 0)
-                    Text(key.base32Secret).font(.system(.callout, design: .monospaced))
-                        .foregroundStyle(.secondary).multilineTextAlignment(.trailing)
+                HStack(spacing: 8) {
+                    VStack(alignment: .leading, spacing: 6) {
+                        Text("Key", bundle: .module)
+                            .font(.footnote)
+                            .foregroundStyle(.secondary)
+                        Text(formattedSecret)
+                            .font(.system(.body, design: .monospaced))
+                            .lineSpacing(4)
+                            .fixedSize(horizontal: false, vertical: true)
+                            .accessibilityLabel(secret)
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
                     Button {
-                        UIPasteboard.general.setItems([["public.utf8-plain-text": key.base32Secret]],
+                        UIPasteboard.general.setItems([["public.utf8-plain-text": secret]],
                             options: [.localOnly: true, .expirationDate: Date().addingTimeInterval(60)])
                         copied = true
                     } label: {
                         Image(systemName: copied ? "checkmark" : "doc.on.doc")
                             .foregroundStyle(.secondary).frame(width: 44, height: 44)
-                    }.buttonStyle(.plain).accessibilityLabel(copied ? "已复制" : "复制密钥")
-                }.frame(minHeight: 52)
+                    }
+                    .buttonStyle(.plain)
+                    .task(id: copied) {
+                        guard copied else { return }
+                        try? await Task.sleep(nanoseconds: 2_000_000_000)
+                        copied = false
+                    }
+                    .accessibilityLabel(copied
+                        ? String(localized: "Copied", bundle: .module)
+                        : String(localized: "Copy Key", bundle: .module))
+                }
+                .padding(.vertical, 16)
             }
             .privacySensitive()
             .listRowInsets(EdgeInsets(top: 0, leading: 16, bottom: 0, trailing: 16))
-        } footer: { Text("请勿向他人展示二维码或密钥。") }
+        } footer: { Text("Keep this QR code and key private.", bundle: .module) }
     }
 }
 #endif

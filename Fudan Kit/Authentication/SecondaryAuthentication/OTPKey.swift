@@ -9,9 +9,12 @@ public struct OTPKey {
 
         public var errorDescription: String? {
             switch self {
-            case .invalidKey: return "无法读取设置密钥。请使用学校动态口令绑定页显示的二维码或密钥。"
-            case .unsupported: return "此二维码的口令类型或参数暂不支持。"
-            case .storage: return "无法访问本机钥匙串。请解锁设备后重试。"
+            case .invalidKey:
+                return String(localized: "Invalid key. Use the QR code or key shown when setting up your one-time password.", bundle: .module)
+            case .unsupported:
+                return String(localized: "This QR code isn’t supported. Scan the QR code for your one-time password.", bundle: .module)
+            case .storage:
+                return String(localized: "Cannot access the keychain. Unlock your device and try again.", bundle: .module)
             }
         }
     }

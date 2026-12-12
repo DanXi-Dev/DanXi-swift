@@ -64,11 +64,15 @@ public actor OTPEnrollment {
             parameters: loginParameters, verifyCode: imageCode, session: session) else { throw CampusError.invalidCredentials }
         let config = try await request("accountSecurity/getConfigurationByUser", ["code": "ucChangeOTP"])
         guard (config["value"] as? [String])?.contains("mobile") == true else {
-            throw CampusError.authenticationMessage("学校未为此账号开放短信绑定动态口令。")
+            throw CampusError.authenticationMessage(
+                String(localized: "This account can’t set up a one-time password by text message.", bundle: .module)
+            )
         }
         let user = try await request("user/get")
         guard let values = user["valueMap"] as? [String: Any], let phone = values["mobile"] as? String, !phone.isEmpty else {
-            throw CampusError.authenticationMessage("请先在学校账号安全页绑定手机号。")
+            throw CampusError.authenticationMessage(
+                String(localized: "Add a phone number to your university account security settings first.", bundle: .module)
+            )
         }
         mobile = phone.hasPrefix("{MSK}") ? String(phone.dropFirst(5)) : phone
         return .mobile(mobile)
@@ -87,7 +91,9 @@ public actor OTPEnrollment {
         guard let token = image["token"] as? String,
               let background = image["originalImageBase64"] as? String, let backgroundData = Data(base64Encoded: background),
               let piece = image["jigsawImageBase64"] as? String, let pieceData = Data(base64Encoded: piece) else {
-            throw CampusError.authenticationMessage("无法加载学校的滑块验证码。")
+            throw CampusError.authenticationMessage(
+                String(localized: "Could not load the verification puzzle.", bundle: .module)
+            )
         }
         puzzleToken = token
         return .init(id: UUID(), background: backgroundData, piece: pieceData)
@@ -98,14 +104,22 @@ public actor OTPEnrollment {
         puzzleToken = nil
         let point = "{\"x\":\(x),\"y\":5}"
         let check = try await request("anonymous/checkCaptcha", ["pointJson": point, "token": token])
-        guard check["result"] as? Bool == true else { throw CampusError.authenticationMessage("拼图位置不正确，请换一张重试。") }
+        guard check["result"] as? Bool == true else {
+            throw CampusError.authenticationMessage(
+                String(localized: "The puzzle piece is in the wrong position. Try a new puzzle.", bundle: .module)
+            )
+        }
         return try await sendSMS(captcha: token + "---" + point)
     }
 
     private func sendSMS(captcha: String?) async throws -> SecondaryAuthentication.CodeDelivery {
         let reply = try await request("accountSecurity/sendSecurityCode", ["authType": "mobile", "source": "resetOTP",
             "receiver": mobile, "captchaVerifycation": captcha as Any? ?? NSNull()])
-        guard reply["result"] as? Bool == true else { throw CampusError.authenticationMessage("学校未能发送短信，请稍后重试。") }
+        guard reply["result"] as? Bool == true else {
+            throw CampusError.authenticationMessage(
+                String(localized: "The university could not send the text message. Try again later.", bundle: .module)
+            )
+        }
         let interval = reply["intervalTime"] as? Int ?? 60
         return .sent(retryAt: Date().addingTimeInterval(Double(interval)))
     }
@@ -117,7 +131,9 @@ public actor OTPEnrollment {
             let verification = try await request("accountSecurity/verifySecurityCode",
                 ["authType": "mobile", "securityCode": "{ENC}" + encrypted.base64EncodedString()])
             guard verification["result"] as? Bool != false, let token = verification["token"] as? String, !token.isEmpty else {
-                throw CampusError.authenticationMessage("短信验证码无效或已过期。")
+                throw CampusError.authenticationMessage(
+                    String(localized: "The SMS code is invalid or has expired.", bundle: .module)
+                )
             }
             let info = try await request("accountSecurity/getOTPInfo", ["token": token])
             guard let encoded = info["otpKey"] as? String, let ciphertext = Data(base64Encoded: encoded),
@@ -126,7 +142,11 @@ public actor OTPEnrollment {
             }
             let key = try OTPKey(secret)
             let confirmation = try await request("accountSecurity/bindOtp", ["otpCode": key.code(), "token": token])
-            guard confirmation["result"] as? Bool == true else { throw CampusError.authenticationMessage("学校未确认动态口令，请检查设备时间后重试。") }
+            guard confirmation["result"] as? Bool == true else {
+                throw CampusError.authenticationMessage(
+                    String(localized: "The one-time password couldn’t be verified. Check your device’s clock and try again.", bundle: .module)
+                )
+            }
             confirmedKey = key
         }
         guard let confirmedKey, CredentialStore.shared.credential == credential else { throw SecondaryAuthentication.Failure.expired }
@@ -141,7 +161,9 @@ public actor OTPEnrollment {
         let (data, response) = try await session.data(for: request)
         guard let http = response as? HTTPURLResponse, http.statusCode == 200,
               let result = try JSONSerialization.jsonObject(with: data) as? [String: Any] else {
-            throw CampusError.authenticationMessage("账号安全会话已失效，请重新打开绑定页面。")
+            throw CampusError.authenticationMessage(
+                String(localized: "Your session has expired. Reopen the setup screen.", bundle: .module)
+            )
         }
         return result
     }
