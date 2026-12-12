@@ -6,10 +6,10 @@ extension SecondaryAuthentication {
         public var id: String { rawValue }
         public var title: String {
             switch self {
-            case .sms: return "短信验证码"
-            case .email: return "邮箱验证码"
-            case .otp: return "动态口令"
-            case .qr: return "扫码认证"
+            case .sms: return String(localized: "SMS Code", bundle: .module)
+            case .email: return String(localized: "Email Code", bundle: .module)
+            case .otp: return String(localized: "One-Time Password", bundle: .module)
+            case .qr: return String(localized: "QR Code", bundle: .module)
             }
         }
     }
@@ -48,15 +48,24 @@ extension SecondaryAuthentication {
         case incompatible(String), rejected(Int), deliveryRejected(Int, String), deliveryUncertain(Int), invalidQRImage, expired, busy, cancelled, missingMethod
         public var errorDescription: String? {
             switch self {
-            case .incompatible(let phase): return "无法读取学校的认证响应，请重试（\(phase)）。"
-            case .rejected(let code): return "学校未接受这次认证，请重新尝试（\(code)）。"
-            case .deliveryRejected(let code, let message): return "验证码未发送：\(message)（\(code)）。"
-            case .deliveryUncertain(let code): return "暂时无法确认验证码是否发出，请先查看短信或邮箱，稍后再试（\(code)）。"
-            case .invalidQRImage: return "二维码图片无法显示，请刷新二维码后重试。"
-            case .expired: return "本次认证已过期，请重新连接。"
-            case .busy: return "认证正在处理中，请稍候。"
-            case .cancelled: return "校园认证已取消。"
-            case .missingMethod: return "学校没有为本次登录提供这种验证方式。"
+            case .incompatible(let phase):
+                return String(localized: "Could not read the authentication response. Try again (\(phase)).", bundle: .module)
+            case .rejected(let code):
+                return String(localized: "Verification failed. Try again (\(String(code))).", bundle: .module)
+            case .deliveryRejected(let code, let message):
+                return String(localized: "Code not sent: \(message) (\(String(code))).", bundle: .module)
+            case .deliveryUncertain(let code):
+                return String(localized: "Delivery could not be confirmed. Check your messages or email before trying again (\(String(code))).", bundle: .module)
+            case .invalidQRImage:
+                return String(localized: "Could not display the QR code. Refresh it and try again.", bundle: .module)
+            case .expired:
+                return String(localized: "Verification has expired. Please reconnect.", bundle: .module)
+            case .busy:
+                return String(localized: "Verification is in progress. Please wait.", bundle: .module)
+            case .cancelled:
+                return String(localized: "Campus verification was canceled.", bundle: .module)
+            case .missingMethod:
+                return String(localized: "This verification method is unavailable for this sign-in.", bundle: .module)
             }
         }
     }
@@ -87,7 +96,7 @@ extension SecondaryAuthentication {
                   let items = value["data"] as? [[String: Any]], !items.isEmpty,
                   value["lck"] == nil || value["lck"] as? String == lck,
                   value["entityId"] == nil || value["entityId"] as? String == entityID else {
-                throw Failure.incompatible("verification policy")
+                throw Failure.incompatible(String(localized: "verification policy", bundle: .module))
             }
             var offered: [Method] = []
             var chains: [String: String] = [:]
@@ -96,7 +105,7 @@ extension SecondaryAuthentication {
             for item in type == "policy_type" ? items : Array(items.prefix(1)) {
                 guard let codes = item["moduleCodes"] as? [String],
                       let code = item["authChainCode"] as? String, !code.isEmpty else {
-                    throw Failure.incompatible("verification policy chain")
+                    throw Failure.incompatible(String(localized: "verification policy chain", bundle: .module))
                 }
                 for raw in type == "policy_type" ? Array(codes.prefix(1)) : codes {
                     guard let method = Method(rawValue: raw), !offered.contains(method) else { continue }
@@ -114,10 +123,12 @@ extension SecondaryAuthentication {
                   let chain = value["authChainCode"] as? String, !chain.isEmpty,
                   let user = value["userName"] as? String, user == username,
                   let number = Self.scalar(value["requestNumber"]), !number.isEmpty else {
-                throw Failure.incompatible("second factor")
+                throw Failure.incompatible(String(localized: "second factor", bundle: .module))
             }
             let methods = codes.compactMap(Method.init(rawValue:))
-            guard !methods.isEmpty else { throw Failure.incompatible("verification method") }
+            guard !methods.isEmpty else {
+                throw Failure.incompatible(String(localized: "verification method", bundle: .module))
+            }
             self.chain = chain; requestNumber = number; self.methods = methods; methodChains = [:]; id = UUID()
             return challenge(value)
         }

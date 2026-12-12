@@ -22,85 +22,112 @@ public struct SecondaryAuthenticationView: View {
         NavigationStack {
             Form {
                 Section {
-                    Picker("验证方式", selection: $model.method) {
+                    Picker(String(localized: "Verification Method", bundle: .module), selection: $model.method) {
                         ForEach(model.challenge.methods) { method in Text(method.title).tag(method) }
                     }
                     .disabled(model.busy && model.method != .qr)
                 } footer: {
-                    Text("学校要求完成本次身份验证。会话有效期间会自动复用，无需每次验证。")
+                    Text("Once verified, you won’t need to verify again until your session expires.", bundle: .module)
                 }
                 Section {
                     if model.method == .qr {
                         if let qr = model.qr {
                             Image(decorative: qr, scale: 1).interpolation(.none).resizable().scaledToFit().frame(maxHeight: 230)
-                            Text("使用学校身份认证 App 扫描二维码，并确认登录。")
+                            Text("Scan the QR code with the university’s authentication app and confirm sign-in.", bundle: .module)
                         }
-                        Button("刷新二维码") { model.prepareTask() }.disabled(model.busy && model.qr == nil)
+                        Button(String(localized: "Refresh QR Code", bundle: .module)) { model.prepareTask() }.disabled(model.busy && model.qr == nil)
+                    } else if model.preparationFailed {
+                        Button(String(localized: "Retry", bundle: .module)) { model.prepareTask() }
                     } else {
                         if model.method == .sms {
-                            LabeledContent("接收手机号", value: model.challenge.mobile ?? "学校未提供绑定手机号")
+                            LabeledContent(
+                                String(localized: "Phone Number", bundle: .module),
+                                value: model.challenge.mobile ?? String(localized: "No phone number provided", bundle: .module)
+                            )
                                 .privacySensitive()
                         } else if model.method == .email {
-                            LabeledContent("接收邮箱", value: model.challenge.email ?? "学校未提供绑定邮箱")
+                            LabeledContent(
+                                String(localized: "Email Address", bundle: .module),
+                                value: model.challenge.email ?? String(localized: "No email address provided", bundle: .module)
+                            )
                                 .privacySensitive()
                         }
                         if model.method == .otp, let key = model.deviceKey, model.useDeviceCode {
                             TimelineView(.periodic(from: .now, by: 1)) { tick in
-                                LabeledContent("本机动态口令", value: key.code(at: tick.date))
+                                LabeledContent(String(localized: "Code on This Device", bundle: .module), value: key.code(at: tick.date))
                                     .monospacedDigit().privacySensitive()
                             }
-                            Button("手动输入") { model.useDeviceCode = false }
+                            Button(String(localized: "Enter Manually", bundle: .module)) { model.useDeviceCode = false }
+                                .disabled(model.busy)
                         } else {
-                            TextField(model.method == .otp ? "动态口令" : "验证码", text: $model.code)
+                            let prompt = model.method == .otp
+                                ? String(localized: "One-Time Password", bundle: .module)
+                                : String(localized: "Verification code", bundle: .module)
+                            TextField(prompt, text: $model.code)
                                 .textContentType(.oneTimeCode)
                                 .focused($codeFocused)
+                                .disabled(model.busy)
                                 #if os(iOS)
                                 .keyboardType(.asciiCapableNumberPad)
                                 #endif
                             if model.method == .otp, model.deviceKey != nil {
-                                Button("使用本机口令") { model.useDeviceCode = true }
+                                Button(String(localized: "Use Code on This Device", bundle: .module)) { model.useDeviceCode = true }
+                                    .disabled(model.busy)
                             }
                         }
                         if let image = model.verificationImage {
-                            NativeImage(data: image).frame(maxHeight: 70)
-                            TextField("图形验证码", text: $model.imageCode)
+                            Button { model.refreshImage() } label: {
+                                NativeImage(data: image).frame(maxHeight: 70)
+                            }
+                            .buttonStyle(.plain)
+                            .accessibilityLabel(String(localized: "Reload Image Code", bundle: .module))
+                            .disabled(model.busy)
+                            TextField(String(localized: "Image Code", bundle: .module), text: $model.imageCode)
+                                .autocorrectionDisabled()
+                                .disabled(model.busy)
                         }
                         if model.method == .sms || model.method == .email {
                             TimelineView(.periodic(from: .now, by: 1)) { context in
                                 let remaining = max(0, Int(ceil(model.retryAt.timeIntervalSince(context.date))))
-                                Button(remaining > 0 ? "\(remaining) 秒后可重新发送" : "获取验证码") { codeFocused = false; model.requestCode() }
+                                let title = remaining > 0
+                                    ? String(localized: "Send again in \(remaining)s", bundle: .module)
+                                    : String(localized: "Get Code", bundle: .module)
+                                Button(title) { codeFocused = false; model.requestCode() }
                                     .disabled(model.busy || remaining > 0)
                             }
                         }
                     }
                     if model.busy { ProgressView(model.progress) }
                     if let status = model.status { Text(status).foregroundStyle(.secondary) }
-                    if let error = model.error { Text(error).foregroundStyle(.red).accessibilityLabel(error) }
+                    if let error = model.error, model.puzzle == nil { Text(error).foregroundStyle(.red).accessibilityLabel(error) }
                 }
                 #if os(iOS)
                 if let otpAccount {
                     Section {
-                        OTPEnrollmentButton(account: otpAccount) { model.reloadDeviceKey() }
+                        OTPEnrollmentButton(account: otpAccount) { model.reloadDeviceKey(preservingSelection: true) }
                             .disabled(model.busy || model.puzzle != nil)
                     }
                 }
                 #endif
             }
-            .navigationTitle("校园身份验证")
+            .navigationTitle(String(localized: "Campus Verification", bundle: .module))
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button("取消") { model.cancel(); onCancel() }
+                    Button(String(localized: "Cancel", bundle: .module)) { model.cancel(); onCancel() }
                 }
                 if model.method != .qr {
                     ToolbarItem(placement: .confirmationAction) {
-                        Button("验证") { model.submit() }.bold()
-                            .disabled(model.busy || !model.hasCode || (model.verificationImage != nil && model.imageCode.isEmpty))
+                        Button(String(localized: "Verify", bundle: .module)) { model.submit() }.bold()
+                            .disabled(model.busy || model.preparationFailed || !model.hasCode
+                                || (model.verificationImage != nil && model.imageCode.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty))
                     }
                 }
             }
             .task(id: "\(model.challenge.id)-\(model.method.rawValue)-\(model.preparationID)") { await model.prepare() }
             .onDisappear { model.stopTasks() }
-            .sheet(item: $model.puzzle) { puzzle in
+            .sheet(item: $model.puzzle, onDismiss: {
+                if model.puzzle == nil { model.error = nil }
+            }) { puzzle in
                 PuzzleSheet(puzzle: puzzle, busy: model.busy, needsRefresh: model.puzzleNeedsRefresh, error: model.error,
                             refresh: { model.refreshPuzzle() }) { x in model.solve(puzzle, x: x) }
             }
@@ -142,22 +169,22 @@ struct PuzzleSheet: View {
                             }
                         }.aspectRatio(puzzle.width / puzzle.height, contentMode: .fit)
                         Slider(value: $x, in: 0...(puzzle.width - puzzle.pieceWidth))
-                            .disabled(busy)
-                            .accessibilityLabel("拼图位置")
-                        Button("换一张拼图", action: refresh).buttonStyle(.borderless).disabled(busy)
+                            .disabled(busy || needsRefresh)
+                            .accessibilityLabel(String(localized: "Puzzle Piece Position", bundle: .module))
+                        Button(String(localized: "New Puzzle", bundle: .module), action: refresh).buttonStyle(.borderless).disabled(busy)
                     }.padding(.vertical, 6)
                 }
                 if let error { Text(error).foregroundStyle(.red) }
             }
-            .navigationTitle("拼图验证")
+            .navigationTitle(String(localized: "Puzzle Verification", bundle: .module))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button("返回") { dismiss() }.disabled(busy)
+                    Button(String(localized: "Back", bundle: .module)) { dismiss() }.disabled(busy)
                 }
                 ToolbarItem(placement: .confirmationAction) {
                     if busy { ProgressView() }
-                    else { Button("发送") { completed(floor(x)) }.bold().disabled(needsRefresh || x <= 0) }
+                    else { Button(String(localized: "Send", bundle: .module)) { completed(floor(x)) }.bold().disabled(needsRefresh || floor(x) <= 0) }
                 }
             }
         }
@@ -181,9 +208,10 @@ struct PuzzleSheet: View {
     @Published var status: String?
     @Published var error: String?
     @Published var busy = false
-    @Published var progress = "正在准备验证"
+    @Published var progress = String(localized: "Preparing verification…", bundle: .module)
     @Published var puzzleNeedsRefresh = false
     @Published var preparationID = UUID()
+    @Published private(set) var preparationFailed = false
     private var operationID = UUID()
     private var task: Task<Void, Never>?
 
@@ -191,7 +219,9 @@ struct PuzzleSheet: View {
     @Published private(set) var deviceKey: OTPKey?
     @Published var useDeviceCode = true
 
-    var hasCode: Bool { !code.isEmpty || (method == .otp && useDeviceCode && deviceKey != nil) }
+    var hasCode: Bool {
+        !code.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || (method == .otp && useDeviceCode && deviceKey != nil)
+    }
 
     init(flow: SecondaryAuthentication, challenge: SecondaryAuthentication.Challenge, otpAccount: String? = nil, preferredMethod: SecondaryAuthentication.Method = .sms, completion: @escaping @MainActor () async -> Void) {
         self.flow = flow
@@ -203,8 +233,10 @@ struct PuzzleSheet: View {
         reloadDeviceKey()
     }
 
-    func reloadDeviceKey() {
+    func reloadDeviceKey(preservingSelection: Bool = false) {
+        let hadKey = deviceKey != nil
         deviceKey = otpAccount.flatMap { try? OTPKeyStore.load(for: $0) }
+        if preservingSelection, hadKey == (deviceKey != nil) { return }
         if deviceKey != nil, challenge.methods.contains(.otp) {
             useDeviceCode = true
             method = .otp
@@ -216,7 +248,8 @@ struct PuzzleSheet: View {
         let id = UUID(); operationID = id
         let previous = task
         previous?.cancel()
-        busy = true; progress = "正在准备验证"
+        busy = true; progress = String(localized: "Preparing verification…", bundle: .module)
+        preparationFailed = false
         error = nil; status = nil; code = ""; imageCode = ""; puzzle = nil; qr = nil; verificationImage = nil
         // Wait for the cancelled request to release the actor before starting
         // another method; otherwise the new method can see a spurious busy error.
@@ -242,7 +275,7 @@ struct PuzzleSheet: View {
                       let height = properties[kCGImagePropertyPixelHeight] as? Int,
                       (1...2048).contains(width), (1...2048).contains(height),
                       let image = CGImageSourceCreateImageAtIndex(source, 0, nil) else { throw SecondaryAuthentication.Failure.invalidQRImage }
-                qr = image; progress = "等待扫码确认"
+                qr = image; progress = String(localized: "Waiting for scan confirmation…", bundle: .module)
                 let verification = try await flow.submit(challenge: challengeID, method: .qr, code: result.token)
                 try Task.checkCancellation()
                 guard operationID == operation else { return }
@@ -253,27 +286,39 @@ struct PuzzleSheet: View {
                 guard operationID == operation else { return }
                 verificationImage = image
             }
-        } catch { if operationID == operation { report(error) } }
+        } catch {
+            guard operationID == operation, !Task.isCancelled else { return }
+            preparationFailed = method != .qr
+            report(error)
+        }
     }
 
     private func finish(_ id: UUID) {
         if operationID == id { busy = false; task = nil }
     }
 
+    func refreshImage() {
+        run(progress: String(localized: "Preparing verification…", bundle: .module)) {
+            self.imageCode = ""
+            self.verificationImage = try await self.flow.verificationImage(challenge: self.challenge.id, method: self.method)
+        }
+    }
+
     func requestCode() {
-        run(progress: "正在准备发送") {
+        run(progress: String(localized: "Preparing to send…", bundle: .module)) {
             self.delivery(try await self.flow.requestCode(challenge: self.challenge.id, method: self.method))
         }
     }
     func refreshPuzzle() {
-        run(progress: "正在刷新拼图") {
+        run(progress: String(localized: "Loading a new puzzle…", bundle: .module)) {
+            self.puzzleNeedsRefresh = true
             self.puzzle = try await self.flow.refreshPuzzle(challenge: self.challenge.id, method: self.method)
             self.puzzleNeedsRefresh = false
         }
     }
     func solve(_ puzzle: SecondaryAuthentication.Puzzle, x: Double) {
         guard !puzzleNeedsRefresh else { return }
-        run(progress: "正在发送验证码") {
+        run(progress: String(localized: "Sending code…", bundle: .module)) {
             // A server response may be lost. Never retry this delivery silently
             // or allow reuse of its one-time puzzle token.
             self.puzzleNeedsRefresh = true
@@ -281,11 +326,12 @@ struct PuzzleSheet: View {
         }
     }
     func submit() {
-        run(progress: "正在验证") {
+        run(progress: String(localized: "Verifying…", bundle: .module)) {
             // Generate at submission time, including when a code rolls over while visible.
             let current = self.method == .otp && self.useDeviceCode ? self.deviceKey?.code() : nil
             let step = try await self.flow.submit(challenge: self.challenge.id, method: self.method,
-                                                  code: current ?? self.code, imageCode: self.imageCode)
+                                                  code: current ?? self.code.trimmingCharacters(in: .whitespacesAndNewlines),
+                                                  imageCode: self.imageCode.trimmingCharacters(in: .whitespacesAndNewlines))
             await self.accept(step)
         }
     }
@@ -298,12 +344,12 @@ struct PuzzleSheet: View {
     private func delivery(_ value: SecondaryAuthentication.CodeDelivery) {
         switch value {
         case .puzzle(let value):
-            puzzle = value; puzzleNeedsRefresh = false; status = "请先完成拼图，验证码尚未发送。"
+            puzzle = value; puzzleNeedsRefresh = false
         case .sent(let date):
             puzzle = nil; retryAt = date
-            status = "学校已接受发送请求，请查看上方绑定的手机或邮箱。"
+            status = String(localized: "Check your phone or email for the code.", bundle: .module)
         case .cooldown(let date):
-            puzzle = nil; retryAt = date; status = "请等待倒计时结束后再获取验证码。"
+            puzzle = nil; retryAt = date; status = String(localized: "Please wait before requesting another code.", bundle: .module)
         }
     }
     private func run(progress: String, _ operation: @escaping @MainActor () async throws -> Void) {
@@ -317,7 +363,7 @@ struct PuzzleSheet: View {
     }
     private func report(_ error: Error) {
         if error is CancellationError || (error as? URLError)?.code == .cancelled { return }
-        self.error = (error as? SecondaryAuthentication.Failure)?.errorDescription ?? "认证连接失败，请重试（\((error as NSError).code)）。"
+        self.error = verificationErrorMessage(error)
     }
     func stopTasks() { operationID = UUID(); task?.cancel(); task = nil; busy = false }
     func cancel() { stopTasks(); Task { await flow.cancel() } }

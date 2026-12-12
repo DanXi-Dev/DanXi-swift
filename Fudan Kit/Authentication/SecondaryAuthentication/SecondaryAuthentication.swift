@@ -46,7 +46,9 @@ public actor SecondaryAuthentication {
     func beginKeyVerification() async throws -> Challenge {
         guard case .verification(let challenge) = try await beginLogin(),
               challenge.methods.contains(.otp) else {
-            throw CampusError.authenticationMessage("学校未提供动态口令验证，无法确认密钥。请尝试手机验证绑定。")
+            throw CampusError.authenticationMessage(
+                String(localized: "One-time password verification is unavailable. Try setting up by phone.", bundle: .module)
+            )
         }
         return challenge
     }
@@ -64,7 +66,9 @@ public actor SecondaryAuthentication {
                 return try await finish(AuthenticationAPI.constructAuthenticationResultRequest(document: document))
             }
             let (lck, entity, result) = try await AuthenticationAPI.loginMethods(url: url, session: session)
-            guard let methods = result.dictionaryObject else { throw Failure.incompatible("login methods") }
+            guard let methods = result.dictionaryObject else {
+                throw Failure.incompatible(String(localized: "login methods", bundle: .module))
+            }
             if responseCode(methods) == 4340, let target = methods["visitUrl"] as? String,
                let destination = URL(string: target, relativeTo: AuthenticationAPI.idURL)?.absoluteURL {
                 // finish/follow only permit the identity origin and the exact
@@ -85,13 +89,15 @@ public actor SecondaryAuthentication {
                   }),
                   let chain = passwordMethod["authChainCode"] as? String, !chain.isEmpty,
                   methods["requestType"] == nil || methods["requestType"] as? String == "chain_type" else {
-                throw Failure.incompatible("password method")
+                throw Failure.incompatible(String(localized: "password method", bundle: .module))
             }
             pending = PendingChallenge(lck: lck, entityID: entity, chain: chain, username: username)
             let parameters = AuthenticationAPI.Parameters(lck: lck, entityId: entity, chainCode: chain)
             let response = try await AuthenticationAPI.submitPassword(parameters: parameters, username: username,
                                                                       password: credential.password, session: session)
-            guard let result = response.dictionaryObject else { throw Failure.incompatible("password response") }
+            guard let result = response.dictionaryObject else {
+                throw Failure.incompatible(String(localized: "password response", bundle: .module))
+            }
             return try await accept(result)
         }
     }
@@ -103,7 +109,7 @@ public actor SecondaryAuthentication {
             "chainCode": pending.chain(for: method.rawValue), "authModuleCode": method.rawValue])
         guard value["result"] as? Bool == true || PendingChallenge.scalar(value["result"]) == "1" else { return nil }
         guard let picture = value["pic"] as? String, let data = Self.imageData(picture) else {
-            throw Failure.incompatible("verification image")
+            throw Failure.incompatible(String(localized: "verification image", bundle: .module))
         }
         return data
     }
@@ -137,7 +143,7 @@ public actor SecondaryAuthentication {
               let token = data["token"] as? String, !token.isEmpty,
               let background = data["originalImageBase64"] as? String, let piece = data["jigsawImageBase64"] as? String,
               let backgroundData = Self.imageData(background), let pieceData = Self.imageData(piece) else {
-            throw Failure.incompatible("slider puzzle")
+            throw Failure.incompatible(String(localized: "slider puzzle", bundle: .module))
         }
         let id = UUID(); puzzle = (id, token, method)
         return Puzzle(id: id, background: backgroundData, piece: pieceData)
@@ -159,7 +165,9 @@ public actor SecondaryAuthentication {
         let response = try await json("/authn/getAuthQr", body: ["entityId": pending.entityID])
         guard responseCode(response) == 200, let data = response["data"] as? [String: Any],
               let message = data["qrMsg"] as? String, let token = data["qrToken"] as? String,
-              !message.isEmpty, !token.isEmpty else { throw Failure.incompatible("QR challenge") }
+              !message.isEmpty, !token.isEmpty else {
+            throw Failure.incompatible(String(localized: "QR challenge", bundle: .module))
+        }
         // qrMsg is an image src (data:image/png;base64,...), not the text
         // encoded by that QR. Encoding it again exceeds QR capacity.
         let prefix = message.prefix(while: { $0 != "," }).lowercased()
@@ -204,7 +212,9 @@ public actor SecondaryAuthentication {
         guard responseCode(response) == 200 else {
             let message = (response["message"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines)
             throw Failure.deliveryRejected(responseCode(response),
-                message?.isEmpty == false ? String(message!.prefix(300)) : "学校拒绝了发送请求，请刷新拼图或换一种验证方式")
+                message?.isEmpty == false
+                    ? String(message!.prefix(300))
+                    : String(localized: "The university declined the request. Try a new puzzle or another verification method", bundle: .module))
         }
         let data = response["data"] as? [String: Any] ?? [:]
         let seconds = Double(PendingChallenge.scalar(data["coolingTime"]) ?? "") ?? 60
@@ -221,7 +231,9 @@ public actor SecondaryAuthentication {
             self.pending = pending; puzzle = nil
             return .verification(challenge)
         }
-        guard let token = response["loginToken"] as? String, !token.isEmpty else { throw Failure.incompatible("login token") }
+        guard let token = response["loginToken"] as? String, !token.isEmpty else {
+            throw Failure.incompatible(String(localized: "login token", bundle: .module))
+        }
         return try await finish(AuthenticationAPI.loginTokenRequest(token))
     }
 
@@ -234,24 +246,32 @@ public actor SecondaryAuthentication {
                 request = try AuthenticationAPI.constructAuthenticationResultRequest(document: decodeHTMLDocument(data))
             }
         }
-        throw Failure.incompatible("authorization loop")
+        throw Failure.incompatible(String(localized: "authorization loop", bundle: .module))
     }
 
     private enum Navigation { case callback(URL), page(Data, URL) }
     private func follow(_ original: URLRequest) async throws -> Navigation {
         var request = original
         for _ in 0..<12 {
-            guard let url = request.url else { throw Failure.incompatible("redirect URL") }
+            guard let url = request.url else {
+                throw Failure.incompatible(String(localized: "redirect URL", bundle: .module))
+            }
             if matchesCallback(url) {
-                guard request.httpMethod == nil || request.httpMethod == "GET" else { throw Failure.incompatible("callback method") }
+                guard request.httpMethod == nil || request.httpMethod == "GET" else {
+                    throw Failure.incompatible(String(localized: "callback method", bundle: .module))
+                }
                 return .callback(url)
             }
             guard url.scheme == "https", url.host == AuthenticationAPI.idURL.host,
-                  url.port == nil || url.port == 443, url.user == nil, url.password == nil else { throw Failure.incompatible("redirect origin") }
+                  url.port == nil || url.port == 443, url.user == nil, url.password == nil else {
+                throw Failure.incompatible(String(localized: "redirect origin", bundle: .module))
+            }
             let (data, response) = try await send(request)
             if [301, 302, 303, 307, 308].contains(response.statusCode) {
                 guard let location = response.value(forHTTPHeaderField: "Location"),
-                      let target = URL(string: location, relativeTo: url)?.absoluteURL else { throw Failure.incompatible("redirect") }
+                      let target = URL(string: location, relativeTo: url)?.absoluteURL else {
+                    throw Failure.incompatible(String(localized: "redirect", bundle: .module))
+                }
                 if [307, 308].contains(response.statusCode) { request.url = target }
                 else { request = URLRequest(url: target) }
             } else {
@@ -259,7 +279,7 @@ public actor SecondaryAuthentication {
                 return .page(data, url)
             }
         }
-        throw Failure.incompatible("redirect loop")
+        throw Failure.incompatible(String(localized: "redirect loop", bundle: .module))
     }
 
     private func matchesCallback(_ url: URL) -> Bool {
@@ -286,7 +306,7 @@ public actor SecondaryAuthentication {
         if longPoll { request.timeoutInterval = 100 }
         let (data, response) = try await send(request)
         guard response.statusCode == 200, let result = try JSONSerialization.jsonObject(with: data) as? [String: Any] else {
-            throw Failure.incompatible("identity response")
+            throw Failure.incompatible(String(localized: "identity response", bundle: .module))
         }
         return result
     }
@@ -302,7 +322,9 @@ public actor SecondaryAuthentication {
         let (data, response) = try await session.data(for: original)
         try Task.checkCancellation()
         guard !cancelled else { throw Failure.cancelled }
-        guard data.count <= 2 * 1024 * 1024, let response = response as? HTTPURLResponse else { throw Failure.incompatible("response size") }
+        guard data.count <= 2 * 1024 * 1024, let response = response as? HTTPURLResponse else {
+            throw Failure.incompatible(String(localized: "response size", bundle: .module))
+        }
         return (data, response)
     }
 

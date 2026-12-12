@@ -90,6 +90,456 @@
           }
         }
       }
+    },
+    "Add a phone number to your university account security settings first." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "请先在学校账号安全页绑定手机号。"
+          }
+        }
+      }
+    },
+    "Campus verification was canceled." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "校园认证已取消。"
+          }
+        }
+      }
+    },
+    "Cannot access the keychain. Unlock your device and try again." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "无法访问本机钥匙串。请解锁设备后重试。"
+          }
+        }
+      }
+    },
+    "Code not sent: %@ (%@)." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "验证码未发送：%@（%@）。"
+          }
+        }
+      }
+    },
+    "Could not display the QR code. Refresh it and try again." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "二维码图片无法显示，请刷新二维码后重试。"
+          }
+        }
+      }
+    },
+    "Could not load the verification puzzle." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "无法加载学校的滑块验证码。"
+          }
+        }
+      }
+    },
+    "Could not read the authentication response. Try again (%@)." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "无法读取学校的认证响应，请重试（%@）。"
+          }
+        }
+      }
+    },
+    "Delivery could not be confirmed. Check your messages or email before trying again (%@)." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "暂时无法确认验证码是否发出，请先查看短信或邮箱，稍后再试（%@）。"
+          }
+        }
+      }
+    },
+    "Email Code" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "邮箱验证码"
+          }
+        }
+      }
+    },
+    "Invalid key. Use the QR code or key shown when setting up your one-time password." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "密钥无效。请使用绑定动态口令时显示的二维码或密钥。"
+          }
+        }
+      }
+    },
+    "One-time password verification is unavailable. Try setting up by phone." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "暂时无法验证动态口令，请尝试用手机号绑定。"
+          }
+        }
+      }
+    },
+    "One-Time Password" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "动态口令"
+          }
+        }
+      }
+    },
+    "QR Code" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "扫码验证"
+          }
+        }
+      }
+    },
+    "QR challenge" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "扫码验证"
+          }
+        }
+      }
+    },
+    "SMS Code" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "短信验证码"
+          }
+        }
+      }
+    },
+    "The SMS code is invalid or has expired." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "短信验证码无效或已过期。"
+          }
+        }
+      }
+    },
+    "The puzzle piece is in the wrong position. Try a new puzzle." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "拼图位置不正确，请换一张重试。"
+          }
+        }
+      }
+    },
+    "The university could not send the text message. Try again later." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "学校未能发送短信，请稍后重试。"
+          }
+        }
+      }
+    },
+    "The one-time password couldn’t be verified. Check your device’s clock and try again." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "动态口令验证失败，请检查设备时间后重试。"
+          }
+        }
+      }
+    },
+    "The university declined the request. Try a new puzzle or another verification method" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "学校拒绝了发送请求，请刷新拼图或换一种验证方式"
+          }
+        }
+      }
+    },
+    "This account can’t set up a one-time password by text message." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "此账号无法通过短信绑定动态口令。"
+          }
+        }
+      }
+    },
+    "This QR code isn’t supported. Scan the QR code for your one-time password." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "不支持此二维码，请扫描绑定动态口令时显示的二维码。"
+          }
+        }
+      }
+    },
+    "This verification method is unavailable for this sign-in." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "学校没有为本次登录提供这种验证方式。"
+          }
+        }
+      }
+    },
+    "Verification failed. Try again (%@)." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "学校未接受这次认证，请重新尝试（%@）。"
+          }
+        }
+      }
+    },
+    "Verification has expired. Please reconnect." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "本次认证已过期，请重新连接。"
+          }
+        }
+      }
+    },
+    "Verification is in progress. Please wait." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "认证正在处理中，请稍候。"
+          }
+        }
+      }
+    },
+    "Your session has expired. Reopen the setup screen." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "登录已过期，请重新打开绑定页面。"
+          }
+        }
+      }
+    },
+    "authorization loop" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "授权循环"
+          }
+        }
+      }
+    },
+    "callback method" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "回调方式"
+          }
+        }
+      }
+    },
+    "identity response" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "身份认证响应"
+          }
+        }
+      }
+    },
+    "login methods" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "登录方式"
+          }
+        }
+      }
+    },
+    "login token" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "登录令牌"
+          }
+        }
+      }
+    },
+    "password method" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "密码验证方式"
+          }
+        }
+      }
+    },
+    "password response" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "密码验证响应"
+          }
+        }
+      }
+    },
+    "redirect" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "重定向"
+          }
+        }
+      }
+    },
+    "redirect URL" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "重定向地址"
+          }
+        }
+      }
+    },
+    "redirect loop" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "重定向循环"
+          }
+        }
+      }
+    },
+    "redirect origin" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "重定向来源"
+          }
+        }
+      }
+    },
+    "response size" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "响应大小"
+          }
+        }
+      }
+    },
+    "second factor" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "二次验证"
+          }
+        }
+      }
+    },
+    "slider puzzle" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "滑块拼图"
+          }
+        }
+      }
+    },
+    "verification image" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "图形验证码"
+          }
+        }
+      }
+    },
+    "verification method" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "验证方式"
+          }
+        }
+      }
+    },
+    "verification policy" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "验证策略"
+          }
+        }
+      }
+    },
+    "verification policy chain" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "验证策略链"
+          }
+        }
+      }
     }
   },
   "version" : "1.0"

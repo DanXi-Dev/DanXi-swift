@@ -78,13 +78,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Scan a QR code to import your campus authenticator key."
+            "value" : "Scan a QR code to import your one-time password key."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "扫描二维码以导入校园动态口令密钥。"
+            "value" : "扫描二维码以导入动态口令密钥。"
           }
         }
       }
@@ -95,13 +95,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Verify your identity before exporting your campus authenticator key."
+            "value" : "Verify your identity before exporting your one-time password key."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "导出校园动态口令密钥前验证你的身份。"
+            "value" : "导出动态口令密钥前验证你的身份。"
           }
         }
       }
