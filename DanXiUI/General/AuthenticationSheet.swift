@@ -5,240 +5,129 @@ import Utils
 import ViewUtils
 
 public struct AuthenticationSheet: View {
-    @StateObject private var model = AuthenticationModel()
     @Environment(\.dismiss) private var dismiss
-    let style: SheetStyle
-    
-    public init(style: SheetStyle = .independent) {
+    @StateObject private var model: LoginModel
+    @FocusState private var passwordFocused: Bool
+    @State private var showRegistration: Bool
+    private let style: SheetStyle
+    private let campusID: String?
+    private let onSuccess: (() async -> Void)?
+    private let skip: (() -> Void)?
+
+    public init(style: SheetStyle = .independent, campusID: String? = nil, createAccount: Bool = false,
+                onSuccess: (() async -> Void)? = nil, skip: (() -> Void)? = nil) {
         self.style = style
+        self.campusID = campusID
+        self.onSuccess = onSuccess
+        self.skip = skip
+        _showRegistration = State(initialValue: createAccount)
+        _model = StateObject(wrappedValue: LoginModel(email: campusID.map { "\($0)@m.fudan.edu.cn" } ?? ""))
     }
-    
+
     public var body: some View {
-//        NavigationStack {
-            LoginSheet(style: style)
-//        }
-        .onChange(of: model.done) { done in
-            if done {
-                dismiss()
-            }
-        }
-        .environmentObject(model)
-    }
-}
-
-class AuthenticationModel: ObservableObject {
-    @Published var done = false
-}
-
-// MARK: - Login
-
-private struct LoginSheet: View {
-    @Environment(\.dismiss) private var dismiss
-    @EnvironmentObject private var authModel: AuthenticationModel
-    @StateObject private var model = LoginModel()
-    @FocusState private var usernameFocus: Bool
-    let style: SheetStyle
-    
-    init(style: SheetStyle = .independent) {
-        self.style = style
-    }
-    
-    var body: some View {
-        Sheet {
-            try await model.login()
-            authModel.done = true
-        } content: {
-            FormTitle(title: String(localized: "DanXi Account", bundle: .module),
-                      description: String(localized: "DanXi account is used to access community services such as Treehole and DanKe.", bundle: .module))
-            
-            Section {
-                LabeledEntry(String(localized: "Email", bundle: .module)) {
-                    TextField(String(localized: "Required", bundle: .module), text: $model.username)
-                        .keyboardType(.emailAddress)
-                        .textContentType(.emailAddress)
-                        .textInputAutocapitalization(.never)
-                        .disableAutocorrection(true)
-                        .focused($usernameFocus)
+        if style == .independent {
+            NavigationStack {
+                login.toolbar {
+                    ToolbarItem(placement: .cancellationAction) {
+                        Button(String(localized: "Cancel", bundle: .module)) { dismiss() }
+                    }
                 }
-                
-                LabeledEntry(String(localized: "Password", bundle: .module)) {
-                    SecureField(String(localized: "Required", bundle: .module), text: $model.password)
+            }
+        } else {
+            login
+        }
+    }
+
+    private var login: some View {
+        AccountForm(String(localized: "Sign in to Danta", bundle: .module),
+                    subtitle: String(localized: "Join the forum and read course reviews with your Danta account.", bundle: .module),
+                    submitLabel: String(localized: "Login", bundle: .module), canSubmit: model.completed) {
+            passwordFocused = false
+            try await model.login()
+            await finish()
+        } fields: { submit in
+            Section {
+                LabeledContent(String(localized: "Email", bundle: .module)) {
+                    TextField(String(localized: "Account email", bundle: .module), text: $model.username)
+                        .keyboardType(.emailAddress)
+                        .textContentType(.username)
+                        .submitLabel(.next)
+                        .onSubmit { passwordFocused = true }
+                }
+                LabeledContent(String(localized: "Password", bundle: .module)) {
+                    SecureField(String(localized: "Danta password", bundle: .module), text: $model.password)
+                        .textContentType(.password)
+                        .focused($passwordFocused)
+                        .submitLabel(.go)
+                        .onSubmit(submit)
                 }
             } footer: {
-                HStack(spacing: 20) {
-                    Spacer()
-                    NavigationLink(String(localized: "Register", bundle: .module)) {
-                        RegisterSheet(type: .register)
-                    }
-                    NavigationLink(String(localized: "Forget Password", bundle: .module)) {
-                        RegisterSheet(type: .forgetPassword)
-                    }
+                NavigationLink {
+                    RegisterSheet(type: .forgetPassword, email: model.email, onSuccess: finish)
+                } label: {
+                    Text("Forgot password?", bundle: .module)
+                        .frame(minHeight: 44)
                 }
-                .padding(.top)
+                .frame(maxWidth: .infinity, alignment: .trailing)
+            }
+            .multilineTextAlignment(.trailing)
+        } secondary: {
+            Button {
+                passwordFocused = false
+                showRegistration = true
+            } label: {
+                Text("Create a Danta account", bundle: .module).frame(minHeight: 44)
+            }
+            if let skip {
+                Button(action: skip) {
+                    Text("Continue with Fudan only", bundle: .module)
+                        .foregroundStyle(Color(uiColor: .secondaryLabel))
+                        .frame(minHeight: 44)
+                }
             }
         }
-        .completed(model.completed)
-        .submitText(String(localized: "Login", bundle: .module))
-        .sheetStyle(style)
+        .navigationDestination(isPresented: $showRegistration) {
+            RegisterSheet(type: .register, email: model.email, campusID: campusID, onSuccess: finish)
+        }
+    }
+
+    private func finish() async {
+        if let onSuccess { await onSuccess() } else { dismiss() }
     }
 }
 
 @MainActor
-private class LoginModel: ObservableObject {
+private final class LoginModel: ObservableObject {
     @Published var username = ""
     @Published var password = ""
-    
-    var completed: Bool {
-        if username.isEmpty || password.isEmpty { return false }
-        
-        return true
+
+    init(email: String) {
+        username = email
     }
-    
+
+    var email: String { username.trimmingCharacters(in: .whitespacesAndNewlines) }
+    var completed: Bool { !email.isEmpty && !password.isEmpty }
+
     func login() async throws {
         let demoHash = "8c42a34a033fcbfaf9af135ff41c415b55ef444c3f38fb385bbbcba3a07b07b1"
-        let usernameHash = SHA256.hash(data: username.data(using: String.Encoding.utf8)!)
+        let usernameHash = SHA256.hash(data: email.data(using: String.Encoding.utf8)!)
         let hashString = usernameHash.map { String(format: "%02hhx", $0) }.joined()
         if hashString == demoHash {
             if let (authTestURL, forumTestURL, curriculumTestURL) = Demo.getDemoURLs() {
                 UserDefaults.standard.set(authTestURL.absoluteString, forKey: "fduhole_auth_url")
                 UserDefaults.standard.set(forumTestURL.absoluteString, forKey: "fduhole_base_url")
                 UserDefaults.standard.set(curriculumTestURL.absoluteString, forKey: "danke_base_url")
-                            
+
                 authURL = authTestURL
                 forumURL = forumTestURL
                 curriculumURL = curriculumTestURL
             }
         }
-                
-        try await CommunityModel.shared.login(email: username, password: password)
-    }
-}
 
-// MARK: - Register
-
-struct RegisterSheet: View {
-    @Environment(\.dismiss) private var dismiss
-    @EnvironmentObject.Optional private var authModel: AuthenticationModel?
-    @StateObject private var model = RegisterModel()
-    @State private var showVerificationAlert = false
-    @FocusState private var emailFocus: Bool
-    @FocusState private var passwordFocus: Bool
-    @FocusState private var repeatFocus: Bool
-    
-    enum SheetType {
-        case register, forgetPassword, resetPassword
-    }
-    
-    let type: SheetType
-    
-    var body: some View {
-        Form {
-            if type == .register {
-                FormTitle(title: String(localized: "Register DanXi Account", bundle: .module),
-                          description: String(localized: "Use campus email to register DanXi account.", bundle: .module))
-            } else if type == .forgetPassword {
-                FormTitle(title: String(localized: "Forget Password", bundle: .module),
-                          description: String(localized: "Use campus email to reset password.", bundle: .module))
-            } else if type == .resetPassword {
-                FormTitle(title: String(localized: "Reset Password", bundle: .module),
-                          description: String(localized: "Set a new password for your account.", bundle: .module))
-            }
-            
-            Section {
-                LabeledEntry(String(localized: "Email", bundle: .module)) {
-                    TextField(String(localized: "Fudan Campus Email", bundle: .module), text: $model.email)
-                        .keyboardType(.emailAddress)
-                        .textContentType(.emailAddress)
-                        .textInputAutocapitalization(.never)
-                        .disableAutocorrection(true)
-                        .focused($emailFocus)
-                }
-                
-                LabeledEntry(String(localized: "Password", bundle: .module)) {
-                    SecureField(String(localized: "Required", bundle: .module), text: $model.password)
-                        .focused($passwordFocus)
-                }
-                .showAlert(!passwordFocus && !model.passwordValid)
-                
-                LabeledEntry(String(localized: "Repeat", bundle: .module)) {
-                    SecureField(String(localized: "Required", bundle: .module), text: $model.repeatPassword)
-                        .focused($repeatFocus)
-                }
-                .showAlert(!repeatFocus && !model.repeatValid)
-                
-                LabeledEntry(String(localized: "Verify", bundle: .module)) {
-                    TextField(String(localized: "Required", bundle: .module), text: $model.verificationCode)
-                        .keyboardType(.decimalPad)
-                    AsyncButton {
-                        try await model.sendVerificationCode()
-                        showVerificationAlert = true
-                    } label: {
-                        Text("Get Code", bundle: .module)
-                    }
-                    .buttonStyle(.borderless)
-                    .disabled(model.email.isEmpty)
-                }
-            } footer: {
-                if type == .register {
-                    Text("Register Prompt", bundle: .module)
-                        .useSafariController()
-                }
-            }
-        }
-        .toolbar {
-            ToolbarItem(placement: .confirmationAction) {
-                AsyncButton {
-                    try await model.register(create: type == .register)
-                    authModel?.done = true
-                    dismiss()
-                } label: {
-                    Text(type == .register ? "Register" : "Submit", bundle: .module)
-                }
-                .disabled(!model.completed)
-            }
-        }
-        .alert(String(localized: "Verification Email Sent", bundle: .module), isPresented: $showVerificationAlert) {} message: {
-            Text("Check email inbox for verification code, notice that it may be filtered by junk mail", bundle: .module)
-        }
-    }
-}
-
-private class RegisterModel: ObservableObject {
-    @Published var email = ""
-    @Published var password = ""
-    @Published var repeatPassword = ""
-    @Published var verificationCode = ""
-    
-    var passwordValid: Bool {
-        password.count >= 8 || password.isEmpty
-    }
-    
-    var repeatValid: Bool {
-        repeatPassword == password || repeatPassword.isEmpty
-    }
-    
-    var completed: Bool {
-        if email.isEmpty || password.isEmpty || repeatPassword.isEmpty || verificationCode.isEmpty {
-            return false
-        }
-        
-        return passwordValid && repeatValid
-    }
-    
-    func sendVerificationCode() async throws {
-        try await GeneralAPI.sendVerificationEmail(email: email)
-    }
-    
-    func register(create: Bool) async throws {
-        let token = if create {
-            try await GeneralAPI.register(email: email, password: password, verification: verificationCode)
-        } else {
-            try await GeneralAPI.resetPassword(email: email, password: password, verification: verificationCode)
-        }
-        await CommunityModel.shared.setToken(token: token)
+        try await CommunityModel.shared.login(email: email, password: password)
     }
 }
 
 #Preview {
-    AuthenticationSheet()
+    Color.clear.sheet(isPresented: .constant(true)) { AuthenticationSheet() }
 }

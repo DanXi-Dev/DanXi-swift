@@ -2821,13 +2821,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "By registering you agree to [terms and conditions](https://danxi.fduhole.com/doc/community-user-agreement)"
+            "value" : "By creating an account, you agree to the [Community Agreement](https://danxi.fduhole.com/doc/community-user-agreement)."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "注册即代表同意[相关协议](https://danxi.fduhole.com/doc/community-user-agreement)"
+            "value" : "创建账户即表示同意[社区用户协议](https://danxi.fduhole.com/doc/community-user-agreement)"
           }
         }
       }
@@ -3935,6 +3935,266 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "您没有屏蔽任何帖子。若要屏蔽帖子，可以长按它并选择屏蔽。"
+          }
+        }
+      }
+    },
+    "Sign in to Danta" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "登录旦挞账户"
+          }
+        }
+      }
+    },
+    "Join the forum and read course reviews with your Danta account." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "登录后即可浏览茶楼和蛋壳课评"
+          }
+        }
+      }
+    },
+    "Account email" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "请输入注册邮箱"
+          }
+        }
+      }
+    },
+    "Danta password" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "请输入旦挞密码"
+          }
+        }
+      }
+    },
+    "Forgot password?" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "忘记密码？"
+          }
+        }
+      }
+    },
+    "Create a Danta account" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "创建旦挞账户"
+          }
+        }
+      }
+    },
+    "Continue with Fudan only" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "先使用校园服务"
+          }
+        }
+      }
+    },
+    "Verify your Fudan email and choose a separate password." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "验证复旦邮箱，为旦挞设置独立密码"
+          }
+        }
+      }
+    },
+    "Verify the email you registered with to set a new password." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "用注册邮箱接收验证码，设置新的旦挞密码"
+          }
+        }
+      }
+    },
+    "Create and sign in" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "创建并登录"
+          }
+        }
+      }
+    },
+    "Reset password and sign in" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "重置密码并登录"
+          }
+        }
+      }
+    },
+    "At least 8 characters" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "至少 8 位"
+          }
+        }
+      }
+    },
+    "Enter password again" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "再次输入密码"
+          }
+        }
+      }
+    },
+    "Use at least 8 characters." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "密码至少需要 8 位。"
+          }
+        }
+      }
+    },
+    "The passwords don’t match. Enter the same password twice." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "两次输入的密码不一致，请重新确认。"
+          }
+        }
+      }
+    },
+    "Domain" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "邮箱后缀"
+          }
+        }
+      }
+    },
+    "Email code" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "输入验证码"
+          }
+        }
+      }
+    },
+    "Resend code" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "重新发送"
+          }
+        }
+      }
+    },
+    "Code sent. If it hasn’t arrived, check your junk mail." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "验证码已发送。若未收到，请检查邮箱地址和垃圾邮件。"
+          }
+        }
+      }
+    },
+    "You’ll need this email to recover your password. It can’t be changed later." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "此邮箱用于找回密码，绑定后无法更改。"
+          }
+        }
+      }
+    },
+    "Done editing" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "完成修改"
+          }
+        }
+      }
+    },
+    "Edit email domain" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "修改邮箱后缀"
+          }
+        }
+      }
+    },
+    "Check the email address and domain." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "邮箱格式有误，请检查地址和后缀。"
+          }
+        }
+      }
+    },
+    "Next" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "下一步"
+          }
+        }
+      }
+    },
+    "Enable Notifications" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "开启通知"
+          }
+        }
+      }
+    },
+    "Allow notifications in Settings to choose which alerts you receive." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "请先在系统设置中允许通知，再选择要接收的提醒。"
           }
         }
       }

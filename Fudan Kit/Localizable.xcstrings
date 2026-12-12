@@ -36,7 +36,7 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "登录失败，检查用户名或密码"
+            "value" : "学工号或密码有误，请检查后重试。"
           }
         }
       }

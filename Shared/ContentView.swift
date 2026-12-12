@@ -15,7 +15,8 @@ struct ContentView: View {
     @StateObject private var campusNavigator: CampusNavigator
     @StateObject private var forumNavigator: ForumNavigator
     
-    @AppStorage("intro-done") var showIntro = true // shown once
+    // Keep the original key: earlier versions stored false after onboarding.
+    @AppStorage("intro-done") private var needsOnboarding = true
     
     init() {
         let forumNavigator = ForumNavigator()
@@ -68,9 +69,11 @@ struct ContentView: View {
         .onOpenURL { url in
             model.handleOpenURL(url: url)
         }
-        .sheet(isPresented: $showIntro) {
-            WelcomeSheet()
-                .environmentObject(model)
+        .sheet(isPresented: $needsOnboarding) {
+            OOBESheet { screen in
+                model.screen = screen
+                needsOnboarding = false
+            }
         }
         .onContinueUserActivity("com.fduhole.forum.viewing-hole") { userActivity in
             if let holeId = userActivity.userInfo?["hole-id"] as? Int {

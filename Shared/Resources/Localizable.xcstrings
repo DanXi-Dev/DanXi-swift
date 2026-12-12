@@ -133,16 +133,6 @@
         }
       }
     },
-    "Continue" : {
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "继续"
-          }
-        }
-      }
-    },
     "Contributors" : {
       "localizations" : {
         "zh-Hans" : {
@@ -200,86 +190,12 @@
         }
       }
     },
-    "DanXi provides timely notifications to keep you updated. You will be prompted for permission to enable this feature in the upcoming step. You can adjust this setting at any time within the system settings." : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Danta provides timely notifications to keep you updated. You will be prompted for permission to enable this feature in the upcoming step. You can adjust this setting at any time within the system settings."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "旦挞会发送通知以方便您及时掌握最新动向。请在下一步中授予我们推送通知权限。您可以随时在系统设置中更改此设置。"
-          }
-        }
-      }
-    },
-    "danxi-app-account-system-description" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Danta uses a dual-account system, including the Fudan Campus account and the Danta account."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "旦挞 app 使用双账户系统，包括复旦校园账户和旦挞账户。"
-          }
-        }
-      }
-    },
-    "danxi-app-account-system-footer-danxi" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Danta account is used to log into various services provided by Danta, including Forum and DanKe Course Review. This account is not affiliated with Fudan University, but registration must be done using a Fudan University email."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "旦挞账户由旦挞团队提供，用于访问茶楼、蛋壳课评等社区服务。旦挞账户与复旦大学无关，但必须使用复旦大学邮箱注册。"
-          }
-        }
-      }
-    },
-    "danxi-app-account-system-footer-fudan" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Fudan Campus account (Fudan.ID) is used to access data provided by Fudan University, including class schedules and campus card balances."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "复旦校园账户（Fudan.ID）用于访问复旦大学提供的各项校园服务信息，包括课程表、校园卡余额等。"
-          }
-        }
-      }
-    },
     "Debug" : {
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "调试"
-          }
-        }
-      }
-    },
-    "Details in Classroom Schedules" : {
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "更全面的教室日程查询"
           }
         }
       }
@@ -329,23 +245,7 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "开启推送通知"
-          }
-        }
-      }
-    },
-    "FDU Hole Account" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Danta Account"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "旦挞账户"
+            "value" : "开启通知"
           }
         }
       }
@@ -392,43 +292,12 @@
         }
       }
     },
-    "Fudan Campus Account" : {
-      "comment" : "Fudan Login",
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "复旦校园账户"
-          }
-        }
-      }
-    },
     "Fudan QR Code" : {
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "复活码"
-          }
-        }
-      }
-    },
-    "Import Schedules to Calendar" : {
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "更流畅的课表导入"
-          }
-        }
-      }
-    },
-    "Import your schedules directly into the calendar app." : {
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "将课程表直接导入系统日历。"
           }
         }
       }
@@ -524,26 +393,6 @@
         }
       }
     },
-    "Rebuilt from the ground up for a smoother experience." : {
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "重新构建的旦挞app带来更流畅的体验。"
-          }
-        }
-      }
-    },
-    "Redesigned Interface" : {
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "全新的界面"
-          }
-        }
-      }
-    },
     "Register Questions" : {
       "localizations" : {
         "zh-Hans" : {
@@ -600,16 +449,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "设置"
-          }
-        }
-      }
-    },
-    "Skip" : {
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "跳过"
           }
         }
       }
@@ -686,32 +525,12 @@
         }
       }
     },
-    "Use of this app is subject to our [Terms and Conditions](https://danxi.fduhole.com/doc/app-terms-and-condition) and [Privacy Policy](https://danxi.fduhole.com/doc/app-privacy)" : {
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "使用本app即表示您已同意我们的[使用条款](https://danxi.fduhole.com/doc/app-terms-and-condition)和[隐私政策](https://danxi.fduhole.com/doc/app-privacy)"
-          }
-        }
-      }
-    },
     "Version %@ (%@)" : {
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "版本%@ (%@)"
-          }
-        }
-      }
-    },
-    "View and search for schedule details in each classroom." : {
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "查询和搜索每个教室的具体课程。"
           }
         }
       }
@@ -783,6 +602,206 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "邯郸"
+          }
+        }
+      }
+    },
+    "Cancel" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "取消"
+          }
+        }
+      }
+    },
+    "Next" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "下一步"
+          }
+        }
+      }
+    },
+    "Set up Danta with my Fudan ID" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "同步登录旦挞账户"
+          }
+        }
+      }
+    },
+    "Use a different Danta account" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "使用其他旦挞账户"
+          }
+        }
+      }
+    },
+    "Sign in to Fudan only" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "只登录校园账户"
+          }
+        }
+      }
+    },
+    "After signing in to Fudan, use your campus email to sign in or create a Danta account." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "登录校园账户后，用对应的校园邮箱登录旦挞。第一次使用时，可以用这个邮箱注册。"
+          }
+        }
+      }
+    },
+    "Sign in to Fudan first, then use another email to sign in or register. This won’t change the account linked to your Fudan ID." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "先登录校园账户，再用其他邮箱登录或注册旦挞。原有的账户关联不会改变。"
+          }
+        }
+      }
+    },
+    "You can use campus services and your calendar. To open the forum or course reviews, sign in to Danta later in Settings." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "你可以使用校园服务和日程。想看茶楼和蛋壳课评时，可在「设置」中登录旦挞账户。"
+          }
+        }
+      }
+    },
+    "Choose how to sign in to Danta" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "选择旦挞账户的登录方式"
+          }
+        }
+      }
+    },
+    "Sign in to Danta only" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "只登录旦挞账户"
+          }
+        }
+      }
+    },
+    "By continuing, you agree to the [Terms of Use](https://danxi.fduhole.com/doc/app-terms-and-condition) and [Privacy Policy](https://danxi.fduhole.com/doc/app-privacy)." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "继续即表示同意[使用条款](https://danxi.fduhole.com/doc/app-terms-and-condition)和[隐私政策](https://danxi.fduhole.com/doc/app-privacy)"
+          }
+        }
+      }
+    },
+    "Sign in to Danta only?" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "只登录旦挞账户？"
+          }
+        }
+      }
+    },
+    "You can read the forum and course reviews. To view your timetable or campus card, sign in to Fudan later in Settings." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "你可以浏览茶楼和蛋壳课评。想看课表或校园卡余额时，可在「设置」中登录校园账户。"
+          }
+        }
+      }
+    },
+    "Continue to Danta" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "去登录旦挞"
+          }
+        }
+      }
+    },
+    "Not Now" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "暂不开启"
+          }
+        }
+      }
+    },
+    "Use campus email" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "使用校园邮箱"
+          }
+        }
+      }
+    },
+    "Use another account" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "使用其他账户"
+          }
+        }
+      }
+    },
+    "Use Fudan only" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "只用校园账户"
+          }
+        }
+      }
+    },
+    "Stay up to date in the forum" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "接收茶楼动态提醒"
+          }
+        }
+      }
+    },
+    "Get notified when someone mentions you or replies to a post you’ve saved. You can choose what to receive in Settings." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "有人提到你，或收藏的帖子有新回复时，旦挞会通知你。你可以在「设置」中选择提醒内容。"
           }
         }
       }
