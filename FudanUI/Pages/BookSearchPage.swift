@@ -140,6 +140,7 @@ struct BookSearchPage: View {
             placement: .navigationBarDrawer(displayMode: .always),
             prompt: Text("Search by book title", bundle: .module)
         )
+        .fixSearchDismissal()
         #endif
         .onSubmit(of: .search) {
             query = searchText.trimmingCharacters(in: .whitespacesAndNewlines)

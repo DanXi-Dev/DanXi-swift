@@ -127,6 +127,7 @@ private struct SportsVenueList: View {
             }
         }
         .searchable(text: $searchText, prompt: Text("Search Venues", bundle: .module))
+        .fixSearchDismissal()
         .task(id: selection) {
             await loadVenues()
         }
