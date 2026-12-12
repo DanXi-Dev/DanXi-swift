@@ -80,6 +80,7 @@ struct ClassroomPage: View {
             }
         }
         .searchable(text: $searchText)
+        .fixSearchDismissal()
         #if !os(watchOS)
         .listStyle(.inset)
         #endif

@@ -34,6 +34,7 @@ struct TagsPage: View {
         .navigationTitle(String(localized: "All Tags", bundle: .module))
         .navigationBarTitleDisplayMode(.inline)
         .searchable(text: $searchText, prompt: Text("Search in Tags", bundle: .module))
+        .fixSearchDismissal()
     }
 }
 
