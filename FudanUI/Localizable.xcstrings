@@ -1119,7 +1119,7 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "如果暂时无法验证凭据，您可以跳过检查继续登录，但部分校园服务可能仍不可用。"
+            "value" : "暂时无法验证时，可以先保存校园账户。验证通过前，部分校园服务可能无法使用。"
           }
         }
       }
@@ -1129,7 +1129,7 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "跳过检查直接登录"
+            "value" : "跳过验证，仅保存校园账户"
           }
         }
       }
@@ -2469,6 +2469,56 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "元"
+          }
+        }
+      }
+    },
+    "Sign in to Fudan" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "登录复旦校园账户"
+          }
+        }
+      }
+    },
+    "Use your Fudan ID to view your timetable, campus card and more." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "登录后可查看课表、日程和校园卡余额"
+          }
+        }
+      }
+    },
+    "Student or staff ID" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "请输入学号或工号"
+          }
+        }
+      }
+    },
+    "Fudan ID password" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "请输入 UIS 密码"
+          }
+        }
+      }
+    },
+    "Retry verification" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "重新加载验证码"
           }
         }
       }

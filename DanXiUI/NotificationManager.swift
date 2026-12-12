@@ -4,6 +4,11 @@ import DanXiKit
 public class NotificationManager {
     public static let shared = NotificationManager()
     
+    public static func requestAuthorization() async throws {
+        _ = try await UNUserNotificationCenter.current().requestAuthorization(
+            options: [.alert, .badge, .sound, .providesAppNotificationSettings])
+    }
+
     var cachedDeviceId: String? = nil
     var cachedAPNSToken: String? = nil
     

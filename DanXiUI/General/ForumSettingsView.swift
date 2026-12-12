@@ -185,7 +185,8 @@ struct NotificationSettingWrapper: View {
 }
 
 fileprivate struct NotificationSetting: View {
-    private let authorizationStatus: UNAuthorizationStatus
+    @Environment(\.scenePhase) private var scenePhase
+    @State private var authorizationStatus: UNAuthorizationStatus
     private let notificationSettingsURL: URL?
     @State private var favorite: Bool
     @State private var mention: Bool
@@ -193,7 +194,7 @@ fileprivate struct NotificationSetting: View {
     @State private var showAlert = false
     
     init(_ user: Profile, _ authorizationStatus: UNAuthorizationStatus) {
-        self.authorizationStatus = authorizationStatus
+        _authorizationStatus = State(initialValue: authorizationStatus)
         let notify = user.notificationConfiguration
         self._favorite = State(initialValue: notify.contains("favorite"))
         self._mention = State(initialValue: notify.contains("mention"))
@@ -229,20 +230,17 @@ fileprivate struct NotificationSetting: View {
     
     var body: some View {
         List {
-            if authorizationStatus != .authorized {
+            if authorizationStatus == .notDetermined {
                 Section {
-                    Button {
-                        if let url = notificationSettingsURL {
-                            UIApplication.shared.open(url)
-                        }
+                    AsyncButton {
+                        try await NotificationManager.requestAuthorization()
+                        await refreshAuthorization()
                     } label: {
-                        Label(String(localized: "Push Notification Not Authorized", bundle: .module), systemImage: "exclamationmark.triangle.fill")
-                            .foregroundStyle(.red)
-                            .labelStyle(.titleAndIcon)
+                        Text("Enable Notifications", bundle: .module)
                     }
                 }
             }
-            
+
             Section {
                 Toggle(isOn: $mention) {
                     Text("Notify when my post is mentioned", bundle: .module)
@@ -267,18 +265,29 @@ fileprivate struct NotificationSetting: View {
             }
             .disabled(authorizationStatus != .authorized)
             
-            if let url = notificationSettingsURL {
+            if authorizationStatus != .notDetermined, let url = notificationSettingsURL {
                 Section {
                     Button {
                         UIApplication.shared.open(url)
                     } label: {
                         Text("Open Notification Settings", bundle: .module)
                     }
+                } footer: {
+                    if authorizationStatus == .denied {
+                        Text("Allow notifications in Settings to choose which alerts you receive.", bundle: .module)
+                    }
                 }
             }
         }
+        .task(id: scenePhase) {
+            if scenePhase == .active { await refreshAuthorization() }
+        }
         .alert(String(localized: "Update Notification Config Failed", bundle: .module), isPresented: $showAlert) {}
         .labelStyle(.titleOnly)
+    }
+
+    private func refreshAuthorization() async {
+        authorizationStatus = await UNUserNotificationCenter.current().notificationSettings().authorizationStatus
     }
 }
 
