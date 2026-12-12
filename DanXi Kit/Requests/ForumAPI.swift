@@ -108,6 +108,29 @@ public enum ForumAPI {
     public static func getFloor(id: Int) async throws -> Floor {
         return try await requestWithResponse("/floors/\(id)", base: forumURL)
     }
+
+    /// Fetch the target and up to `size` floors on each side, in ascending order.
+    /// A known search result saves a lookup when the server only supports offsets.
+    public static func getFloorSurroundings(id: Int, size: Int = 10, knownFloor: Floor? = nil) async throws -> [Floor] {
+        guard (1...50).contains(size) else { throw URLError(.badURL) }
+        let floors: [Floor]
+        do {
+            floors = try await requestWithResponse("/floors/\(id)/surroundings", base: forumURL, params: ["size": String(size)])
+        } catch let error as HTTPError where [404, 405, 501].contains(error.code) {
+            // Servers without /surroundings support the same bounded range by offset.
+            let target: Floor
+            if let knownFloor, knownFloor.id == id, knownFloor.ranking != nil {
+                target = knownFloor
+            } else {
+                target = try await getFloor(id: id)
+            }
+            guard let rank = target.ranking, rank >= 0 else { throw error }
+            let before = min(size, rank)
+            floors = try await listFloorsInHole(holeId: target.holeId, startFloor: rank - before, size: before + 1 + size)
+        }
+        guard floors.contains(where: { $0.id == id }) else { throw HTTPError(code: 404) }
+        return floors
+    }
     
     public static func modifyFloor(id: Int, content: String, specialTag: String?, fold: String?) async throws -> Floor {
         var payload: [String: Any] = ["content": content]

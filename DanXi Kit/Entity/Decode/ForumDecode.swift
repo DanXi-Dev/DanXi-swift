@@ -76,6 +76,7 @@ extension Floor {
     enum CodingKeys: String, CodingKey {
         case id
         case holeId
+        case ranking
         case timeCreated
         case timeUpdated
         case anonyname
@@ -100,6 +101,7 @@ extension Floor {
         
         id = try container.decode(Int.self, forKey: .id)
         holeId = try container.decode(Int.self, forKey: .holeId)
+        ranking = try container.decodeIfPresent(Int.self, forKey: .ranking)
         timeCreated = try container.decode(Date.self, forKey: .timeCreated)
         timeUpdated = try container.decode(Date.self, forKey: .timeUpdated)
         anonyname = try container.decode(String.self, forKey: .anonyname)
@@ -126,6 +128,7 @@ extension Floor {
         
         try container.encode(id, forKey: .id)
         try container.encode(holeId, forKey: .holeId)
+        try container.encodeIfPresent(ranking, forKey: .ranking)
         try container.encode(timeCreated, forKey: .timeCreated)
         try container.encode(timeUpdated, forKey: .timeUpdated)
         try container.encode(anonyname, forKey: .anonyname)

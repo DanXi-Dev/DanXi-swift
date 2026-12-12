@@ -25,6 +25,8 @@ public struct Hole: Identifiable, Codable, Hashable {
 public struct Floor: Identifiable, Codable, Hashable {
     public let id: Int
     public let holeId: Int
+    /// Zero-based position in the hole. Older cached responses may omit it.
+    public let ranking: Int?
     public let timeCreated, timeUpdated: Date
     public let anonyname: String
     public let specialTag: String
