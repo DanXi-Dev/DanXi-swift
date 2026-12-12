@@ -73,42 +73,47 @@ private struct BrowseWrpper: View {
     }
     
     var body: some View {
+        scopedContent
+            .onSubmit(of: .search) {
+                searchModel.submitted = true
+                searchModel.appendHistory(searchModel.searchText)
+            }
+            .environmentObject(browseModel)
+            .environmentObject(searchModel)
+    }
+
+    @ViewBuilder
+    private var scopedContent: some View {
+        if #available(iOS 16.4, macOS 13.3, *) {
+            searchContent.searchScopes($searchModel.scope, activation: .onSearchPresentation) { modes }
+        } else {
+            searchContent.searchScopes($searchModel.scope) { modes }
+        }
+    }
+
+    @ViewBuilder
+    private var searchContent: some View {
         if #available(iOS 17.0, macOS 14.0, *) {
             BrowseDispatch(isSearchPresented: $isSearchPresented)
                 .searchable(text: $searchModel.searchText, isPresented: $isSearchPresented)
                 .fixSearchDismissal(isPresented: $isSearchPresented)
-                .searchScopes($searchModel.scope) {
-                    Text("Fuzzy", bundle: .module).tag(SearchScope.fuzzy)
-                    Text("Accurate", bundle: .module).tag(SearchScope.accurate)
-                    Text("Advanced", bundle: .module).tag(SearchScope.advanced)
-                }
-                .onSubmit(of: .search) {
-                    searchModel.submitted = true
-                    searchModel.appendHistory(searchModel.searchText)
-                }
                 .onChange(of: isSearchPresented) { _, presented in
                     if !presented {
                         searchModel.submitted = false
                     }
                 }
-                .environmentObject(browseModel)
-                .environmentObject(searchModel)
         } else {
             BrowseDispatch(isSearchPresented: nil)
                 .searchable(text: $searchModel.searchText)
                 .fixSearchDismissal()
-                .searchScopes($searchModel.scope) {
-                    Text("Fuzzy", bundle: .module).tag(SearchScope.fuzzy)
-                    Text("Accurate", bundle: .module).tag(SearchScope.accurate)
-                    Text("Advanced", bundle: .module).tag(SearchScope.advanced)
-                }
-                .onSubmit(of: .search) {
-                    searchModel.submitted = true
-                    searchModel.appendHistory(searchModel.searchText)
-                }
-                .environmentObject(browseModel)
-                .environmentObject(searchModel)
         }
+    }
+
+    @ViewBuilder
+    private var modes: some View {
+        Text("Fuzzy", bundle: .module).tag(SearchScope.fuzzy)
+        Text("Accurate", bundle: .module).tag(SearchScope.accurate)
+        Text("Advanced", bundle: .module).tag(SearchScope.advanced)
     }
 }
 
