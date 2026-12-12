@@ -16,6 +16,11 @@ public struct CampusSettingsView: View {
                 } label: {
                     Label(String(localized: "Student Type", bundle: .module), systemImage: "person.text.rectangle")
                 }
+                #if os(iOS)
+                if let username = CredentialStore.shared.credential?.username {
+                    OTPEnrollmentButton(account: username).id(username)
+                }
+                #endif
             } header: {
                 Text("Campus.Tab", bundle: .module)
             }
