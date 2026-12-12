@@ -2,6 +2,45 @@ import Foundation
 import cmark_gfm
 import cmark_gfm_extensions
 
+extension MarkdownContent {
+  /// Destinations in document order, including reference-style and linked images.
+  public static func imageSources(in source: String) -> [String] {
+    UnsafeNode.parseMarkdown(source) { document in
+      var images: [String] = []
+      func visit(_ node: UnsafeNode) {
+        if node.nodeType == .image {
+          if let url = node.url { images.append(url) }
+        } else {
+          node.children.forEach(visit)
+        }
+      }
+      visit(document)
+      return images
+    } ?? []
+  }
+
+  /// Whole source lines that cmark treats literally, including nested or unclosed fences.
+  public static func literalBlockLines(in source: String) -> IndexSet {
+    UnsafeNode.parseMarkdown(source) { document in
+      var lines = IndexSet()
+      func visit(_ node: UnsafeNode) {
+        switch node.nodeType {
+        case .codeBlock, .htmlBlock:
+          let first = Int(cmark_node_get_start_line(node))
+          let last = Int(cmark_node_get_end_line(node))
+          if first > 0, last >= first { lines.insert(integersIn: first...last) }
+        case .document, .blockquote, .list, .item, .taskListItem:
+          node.children.forEach(visit)
+        default:
+          break
+        }
+      }
+      visit(document)
+      return lines
+    } ?? []
+  }
+}
+
 extension Array where Element == BlockNode {
   init(markdown: String) {
     let blocks = UnsafeNode.parseMarkdown(markdown) { document in

@@ -7,18 +7,17 @@ final class MarkdownDocument {
     let prepared: Task<PreparedMarkdown, Never>
 
     init(_ source: String) {
+        let source = normalizeLineEndings(content: source)
         self.source = source
         prepared = Task.detached(priority: .userInitiated) {
             await MarkdownParser.shared.prepare(source)
         }
     }
-
-    func renderMarkdown() -> String { source }
 }
 
 struct PreparedMarkdown {
     let content: MarkdownContent
-    let expressions: [MathExpression]
+    let expressions: [String: MathExpression]
 }
 
 private actor MarkdownParser {
@@ -29,11 +28,12 @@ private actor MarkdownParser {
 
     func prepare(_ source: String) -> PreparedMarkdown {
         if let cached = cache[source] { return cached }
-        let protected = MarkdownSource(source)
-        let result = PreparedMarkdown(content: MarkdownContent(protected.markdown).separatingImages {
-            $0.hasPrefix("markdown-block:") || $0.hasPrefix("https://") || $0.hasPrefix("http://")
-        },
-                                      expressions: protected.expressions)
+        let attachments = MarkdownSource(source).attachingMath()
+        let content = MarkdownContent(attachments.markdown).separatingImages { url in
+            let scheme = URL(string: url)?.scheme?.lowercased()
+            return scheme == "danxi-mention" || scheme == "markdown-block" || scheme == "https" || scheme == "http"
+        }
+        let result = PreparedMarkdown(content: content, expressions: attachments.expressions)
         while !order.isEmpty && (order.count >= 128 || sourceBytes + source.utf8.count > 2_000_000) {
             let oldest = order.removeFirst()
             sourceBytes -= oldest.utf8.count
@@ -47,7 +47,7 @@ private actor MarkdownParser {
         if !result.expressions.isEmpty {
             Task.detached(priority: .utility) {
                 // Yield the renderer between expressions so visible rows can overtake prefetch.
-                for expression in Set(result.expressions) {
+                for expression in Set(result.expressions.values) {
                     guard !Task.isCancelled else { return }
                     await MathRenderer.shared.preload([expression])
                 }

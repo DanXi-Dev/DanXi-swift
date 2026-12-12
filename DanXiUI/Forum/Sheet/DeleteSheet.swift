@@ -27,7 +27,7 @@ struct DeleteSheet: View {
         } content: {
             Section {
                 ScrollView(.vertical, showsIndicators: false) {
-                    ForumContentPreview(sections: presentation.sections)
+                    ForumContentPreview(presentation.content)
                         // to fix the top padding caused by ScrollView position
                         .padding(.top, 7)
                 }

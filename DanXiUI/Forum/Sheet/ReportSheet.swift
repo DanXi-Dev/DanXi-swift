@@ -12,7 +12,7 @@ struct ReportSheet: View {
         } content: {
             Section {
                 ScrollView(.vertical, showsIndicators: false) {
-                    ForumContentPreview(sections: presentation.sections)
+                    ForumContentPreview(presentation.content)
                 }
                 .frame(maxHeight: 200)
             } header: {

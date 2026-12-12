@@ -73,7 +73,8 @@ struct FloorView: View {
     @ViewBuilder
     private var content: some View {
         if !floor.deleted {
-            FloorContentView(sections: presentation.sections, content: floor.content)
+            ForumContentPreview(presentation.content, interactive: true, hideLeadingMention: hidesLeadingMention)
+                .environment(\.supportImageBrowsing, true)
                 .environment(\.originalFloor, presentation)
         } else {
             Text(floor.content)
@@ -81,6 +82,13 @@ struct FloorView: View {
         }
     }
     
+    private var hidesLeadingMention: Bool {
+        switch holeModel.filterOption {
+        case .conversation, .reply: true
+        default: false
+        }
+    }
+
     private var bottomLine: some View {
         HStack(alignment: .firstTextBaseline) {
             Text(verbatim: "\(String(presentation.storey))F")
@@ -114,50 +122,6 @@ struct FloorEnvironmentKey: EnvironmentKey {
 extension EnvironmentValues {
     var originalFloor: FloorPresentation? {
         get { self[FloorEnvironmentKey.self] } set { self[FloorEnvironmentKey.self] = newValue }
-    }
-}
-
-private struct FloorContentView: View, Equatable {
-    @EnvironmentObject private var model: HoleModel
-    
-    static func == (lhs: FloorContentView, rhs: FloorContentView) -> Bool {
-        lhs.content == rhs.content // FIXME: This is supposed to prevent UI flicker during reload, but it didn't work for some examples. It still need further investigation.
-    }
-    
-    let sections: [FloorSection]
-    let content: String
-    
-    private var displaySections: [FloorSection] {
-        let sliced = if sections.count > 1 {
-            Array(sections[1...])
-        } else {
-            sections
-        }
-        
-        return switch model.filterOption {
-        case .conversation:
-            sliced
-        case .reply:
-            sliced
-        default:
-            sections
-        }
-    }
-    
-    var body: some View {
-        VStack(alignment: .leading, spacing: 7) {
-            ForEach(Array(displaySections.enumerated()), id: \.offset) { _, section in
-                switch section {
-                case .text(let markdown):
-                    CustomMarkdown(markdown)
-                        .environment(\.supportImageBrowsing, true)
-                case .localMention(let floor):
-                    LocalMentionView(floor)
-                case .remoteMention(let mention):
-                    RemoteMentionView(mention)
-                }
-            }
-        }
     }
 }
 

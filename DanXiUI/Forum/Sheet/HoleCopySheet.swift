@@ -28,24 +28,14 @@ struct HoleCopySheet: View {
             
             text += firstLine + secondLine
             
-            for section in presentation.sections {
-                let sectionText = switch section {
-                case .localMention(let floor):
-                    if let mentionedPresentation = model.floors.filter({ $0.floor.id == floor.id }).first {
-                        String(localized: "[Mentioned \(mentionedPresentation.storey)F]", bundle: .module)
-                    } else {
-                        String(localized: "[Mentioned ##\(String(floor.id))]", bundle: .module)
-                    }
-                case .remoteMention(let mention):
-                    String(localized: "[Mentioned ##\(String(mention.floorId))]", bundle: .module)
-                case .text(let content):
-                    replaceMarkdownTags(content.renderMarkdown())
+            text += presentation.content.copyText { mention in
+                if case .local(let floor) = mention,
+                   let local = model.floors.first(where: { $0.floor.id == floor.id }) {
+                    return String(localized: "[Mentioned \(local.storey)F]", bundle: .module)
                 }
-                
-                text += sectionText + "\n"
+                return String(localized: "[Mentioned ##\(String(mention.floorId))]", bundle: .module)
             }
-            
-            text += "\n"
+            text += "\n\n"
         }
         
         return text

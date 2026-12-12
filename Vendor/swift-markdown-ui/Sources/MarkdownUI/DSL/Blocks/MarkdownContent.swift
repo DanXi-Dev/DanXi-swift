@@ -102,7 +102,8 @@ public struct MarkdownContent: Equatable, MarkdownContentProtocol {
   public func separatingImages(where isBlockImage: (String) -> Bool) -> MarkdownContent {
     .init(blocks: self.blocks.rewrite { (block: BlockNode) -> [BlockNode] in
       guard case .paragraph(let content) = block else { return [block] }
-      guard content.contains(where: { $0.imageData.map { isBlockImage($0.source) } ?? false }) else {
+      let segments = imageSegments(content, where: isBlockImage)
+      guard segments.contains(where: { if case .image = $0 { return true }; return false }) else {
         return [block]
       }
       func whitespace(_ inline: InlineNode) -> Bool {
@@ -112,22 +113,14 @@ public struct MarkdownContent: Equatable, MarkdownContentProtocol {
         default: return false
         }
       }
-      var result: [BlockNode] = []
-      var pending: [InlineNode] = []
-      func flush() {
-        while let first = pending.first, whitespace(first) { pending.removeFirst() }
-        while let last = pending.last, whitespace(last) { pending.removeLast() }
-        if !pending.isEmpty { result.append(.paragraph(content: pending)) }
-        pending = []
+      return segments.compactMap { segment in
+        switch segment {
+        case .image(let image): return .paragraph(content: [image])
+        case .text(let inlines):
+          let trimmed = inlines.drop(while: whitespace).reversed().drop(while: whitespace).reversed()
+          return trimmed.isEmpty ? nil : .paragraph(content: Array(trimmed))
+        }
       }
-      for inline in content {
-        if let image = inline.imageData, isBlockImage(image.source) {
-          flush()
-          result.append(.paragraph(content: [inline]))
-        } else { pending.append(inline) }
-      }
-      flush()
-      return result
     })
   }
 
@@ -147,4 +140,49 @@ public struct MarkdownContent: Equatable, MarkdownContentProtocol {
   public func renderHTML() -> String {
     self.blocks.renderHTML()
   }
+}
+
+private enum ImageSegment {
+  case text([InlineNode])
+  case image(InlineNode)
+}
+
+/// Split style and link wrappers at a block image, preserving the wrapper on
+/// both adjoining text runs and the destination of a linked image.
+private func imageSegments(_ inlines: [InlineNode], where isBlock: (String) -> Bool) -> [ImageSegment] {
+  var segments: [ImageSegment] = []
+  var text: [InlineNode] = []
+  func appendImage(_ image: InlineNode) {
+    if !text.isEmpty {
+      segments.append(.text(text))
+      text = []
+    }
+    segments.append(.image(image))
+  }
+
+  for inline in inlines {
+    switch inline {
+    case .image(let url, _) where isBlock(url):
+      appendImage(inline)
+    case .emphasis, .strong, .strikethrough, .link:
+      for segment in imageSegments(inline.children, where: isBlock) {
+        switch segment {
+        case .text(let children):
+          var wrapper = inline
+          wrapper.children = children
+          text.append(wrapper)
+        case .image(let image):
+          if case .link(let destination, _) = inline {
+            appendImage(.link(destination: destination, children: [image]))
+          } else {
+            appendImage(image)
+          }
+        }
+      }
+    default:
+      text.append(inline)
+    }
+  }
+  if !text.isEmpty { segments.append(.text(text)) }
+  return segments
 }

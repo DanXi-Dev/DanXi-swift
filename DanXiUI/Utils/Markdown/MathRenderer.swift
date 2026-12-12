@@ -1,10 +1,11 @@
+import CoreText
 import Foundation
 import MathJaxSwift
 import SwiftDraw
-import UIKit
 
 struct RenderedMath {
-    let image: UIImage
+    let image: CGImage
+    let scale: CGFloat
     let baseline: CGFloat
 }
 
@@ -36,10 +37,10 @@ actor MathRenderer {
         }
     }
 
-    func renderAll(_ expressions: [MathExpression], fontSize: CGFloat,
+    func renderAll(_ expressions: Set<MathExpression>, fontSize: CGFloat,
                    displayScale: CGFloat, dark: Bool) async throws -> [MathExpression: RenderedMath] {
         var result: [MathExpression: RenderedMath] = [:]
-        for expression in Set(expressions) {
+        for expression in expressions {
             try Task.checkCancellation()
             do {
                 result[expression] = try render(expression, fontSize: fontSize,
@@ -58,32 +59,46 @@ actor MathRenderer {
     func render(_ expression: MathExpression, fontSize: CGFloat,
                 displayScale: CGFloat, dark: Bool) throws -> RenderedMath {
         try Task.checkCancellation()
-        let key = "\(expression.url.absoluteString)|\(fontSize)|\(displayScale)|\(dark)" as NSString
+        let key = "\(fontSize)|\(displayScale)|\(dark)|\(expression.display)|\(expression.tex)" as NSString
         if let cached = images.object(forKey: key) { return cached.value }
         let raw = try svg(for: expression)
         let geometry = try MathSVGGeometry(raw)
-        let xHeight = UIFont.systemFont(ofSize: fontSize).xHeight
+        guard fontSize.isFinite, fontSize > 0, displayScale.isFinite, displayScale > 0,
+              let font = CTFontCreateUIFontForLanguage(.system, fontSize, nil) else {
+            throw MathRenderError.tooLarge
+        }
+        let xHeight = CTFontGetXHeight(font)
         let size = CGSize(width: geometry.width * xHeight, height: geometry.height * xHeight)
         // Bound texture allocations, including pathological but valid TeX.
         guard size.width.isFinite, size.height.isFinite, size.width > 0, size.height > 0,
               size.width <= 16_384, size.height <= 4096,
-              size.width * size.height * displayScale * displayScale <= 8_000_000 else {
+              ceil(size.width * displayScale) * ceil(size.height * displayScale) <= 8_000_000 else {
             throw MathRenderError.tooLarge
         }
+        // SwiftDraw's root viewport uses integer lengths. Express it in device pixels
+        // so a sub-point stroke or glyph never gets a zero-sized viewport.
+        let width = Int(ceil(size.width * displayScale))
+        let height = Int(ceil(size.height * displayScale))
         // Resolve only inherited currentColor. Explicit TeX fill/stroke colors are preserved.
         var svg = raw
         svg.replaceSubrange(geometry.rootRange, with: geometry.root
-            .replacingOccurrences(of: geometry.widthAttribute, with: "width=\"\(size.width)\"")
-            .replacingOccurrences(of: geometry.heightAttribute, with: "height=\"\(size.height)\"")
+            .replacingOccurrences(of: geometry.widthAttribute, with: "width=\"\(width)\"")
+            .replacingOccurrences(of: geometry.heightAttribute, with: "height=\"\(height)\"")
             .replacingOccurrences(of: "<svg ", with: "<svg color=\"\(dark ? "#ffffff" : "#000000")\" "))
         guard let drawing = SwiftDraw.SVG(data: Data(svg.utf8)) else {
             throw MathRenderError.invalidSVG
         }
-        let image = drawing.rasterize(size: size, scale: displayScale)
-        let rendered = RenderedMath(image: image.withRenderingMode(.alwaysOriginal),
-                                    baseline: geometry.baseline * xHeight)
-        images.setObject(CachedImage(rendered), forKey: key,
-                         cost: Int(size.width * size.height * displayScale * displayScale * 4))
+        guard let context = CGContext(data: nil, width: width, height: height,
+                                      bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpaceCreateDeviceRGB(),
+                                      bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else {
+            throw MathRenderError.tooLarge
+        }
+        context.translateBy(x: 0, y: CGFloat(height))
+        context.scaleBy(x: 1, y: -1)
+        context.draw(drawing)
+        guard let image = context.makeImage() else { throw MathRenderError.invalidSVG }
+        let rendered = RenderedMath(image: image, scale: displayScale, baseline: geometry.baseline * xHeight)
+        images.setObject(CachedImage(rendered), forKey: key, cost: image.bytesPerRow * image.height)
         return rendered
     }
 
@@ -92,15 +107,30 @@ actor MathRenderer {
         guard expression.tex.utf8.count <= 16_384 else { throw MathRenderError.tooLarge }
         if engine == nil { engine = try MathJax(preferredOutputFormat: .svg) }
         let input = TeXInputProcessorOptions()
+        // The wrapper's default decimal separator matches any character, including TeX commands.
+        input.digits = #"^(?:[0-9]+(?:\{,\}[0-9]{3})*(?:\.[0-9]*)?|\.[0-9]+)"#
+        // Keep the offline package set used by tree-hole posts. colorv2 redefines \color.
         input.loadPackages = TeXInputProcessorOptions.Packages.all.filter {
-            !["noerrors", "noundefined", "html"].contains($0)
+            !["noerrors", "noundefined", "html", "colorv2", "require", "autoload", "setoptions", "physics"].contains($0)
         }
         let output = SVGOutputProcessorOptions(fontCache: SVGOutputProcessorOptions.FontCaches.none,
                                                internalSpeechTitles: false,
                                                unknownFamily: "Helvetica")
-        let result = try engine!.tex2svg(expression.tex, styles: false,
-                                       conversionOptions: ConversionOptions(display: expression.display),
-                                       inputOptions: input, outputOptions: output)
+        let tex = expression.tex.contains(#"\bm"#) ? #"\let\bm\boldsymbol "# + expression.tex : expression.tex
+        func convert(_ body: String) throws -> String {
+            try engine!.tex2svg(body, styles: false,
+                                conversionOptions: ConversionOptions(display: expression.display),
+                                inputOptions: input, outputOptions: output)
+        }
+        var result = try convert(tex)
+        // Top-level equation labels use nested SVGs and width="100%". Inside
+        // gathered, MathJax lays out both the formula and its labels in one viewBox.
+        if result.contains(#"<svg data-labels="true""#) {
+            let hasEnvironment = tex.range(of: #"\\begin\{(?:equation|align|alignat|flalign|gather|multline)\*?\}"#,
+                                           options: .regularExpression) != nil
+            let body = hasEnvironment ? tex : "\\begin{equation}\n\(tex)\n\\end{equation}"
+            result = try convert("\\begin{gathered}\n\(body)\n\\end{gathered}")
+        }
         guard !result.contains("data-mml-node=\"merror\"") else { throw MathRenderError.invalidTeX }
         let bytes = result.utf8.count
         while !svgOrder.isEmpty && (svgOrder.count >= 256 || svgBytes + bytes > 8 * 1024 * 1024) {

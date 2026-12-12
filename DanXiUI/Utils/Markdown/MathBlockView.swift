@@ -8,7 +8,7 @@ struct MathBlockView: View {
         ScrollView(.horizontal) {
             Group {
                 if let rendered {
-                    Image(uiImage: rendered.image).renderingMode(.original)
+                    Image(decorative: rendered.image, scale: rendered.scale).renderingMode(.original)
                 } else {
                     Text(verbatim: expression.source).font(.callout)
                 }
