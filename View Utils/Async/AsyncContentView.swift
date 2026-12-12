@@ -1,5 +1,10 @@
 import SwiftUI
 
+/// Page requests bound to the current value of an `AsyncContentView`.
+public struct AsyncPageActions {
+    public let previous: @MainActor () async throws -> Void
+    public let next: @MainActor () async throws -> Void
+}
 
 /// A view that presents an item that needs a loading process.
 ///
@@ -38,6 +43,23 @@ public struct AsyncContentView<Value: Sendable, Content: View>: View {
         self.defaultAction = defaultAction
         self.refreshAction = refreshAction
         self.contentView = content
+    }
+
+    /// Load a starting page once and let the content request either adjacent page.
+    /// Page actions update the loaded model in place, keeping the scroll view alive.
+    public init(style: AsyncContentStyle = .paged,
+                animation: Animation? = nil,
+                defaultAction: @escaping Loader,
+                refreshAction: Loader? = nil,
+                previousAction: @escaping @MainActor (Value) async throws -> Void,
+                nextAction: @escaping @MainActor (Value) async throws -> Void,
+                @ViewBuilder content: @escaping (Value, AsyncPageActions) -> Content) {
+        self.init(style: style, animation: animation, defaultAction: defaultAction, refreshAction: refreshAction) { value in
+            content(value, AsyncPageActions(
+                previous: { try await previousAction(value) },
+                next: { try await nextAction(value) }
+            ))
+        }
     }
     
     private func load() async {

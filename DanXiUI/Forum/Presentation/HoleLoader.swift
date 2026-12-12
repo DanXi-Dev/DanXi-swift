@@ -8,20 +8,6 @@ struct HoleLoader: Hashable {
     var hole: Hole?
     var floor: Floor?
     
-    var loadFloors: Bool {
-        (floorId != nil) || (floor != nil)
-    }
-    
-    var scrollTo: Int? {
-        if let floorId = floorId {
-            return floorId
-        }
-        if let floor = floor {
-            return floor.id
-        }
-        return nil
-    }
-    
     // MARK: - Initializer
     
     init() { }
@@ -44,51 +30,30 @@ struct HoleLoader: Hashable {
     
     // MARK: - Loaders
     
-    func loadHoleId() async throws -> Int {
-        if let holeId = holeId {
-            return holeId
-        }
-        
-        if let hole = hole {
-            return hole.id
-        }
-        
-        if let floor = floor {
-            return floor.holeId
-        }
-        
-        return try await ForumAPI.getFloor(id: floorId!).holeId
-    }
-    
-    func loadHole(_ holeId: Int) async throws -> Hole {
-        if let hole = hole {
-            return hole
-        }
-        
-        return try await ForumAPI.getHole(id: holeId)
-    }
-    
     func load() async throws -> HoleModel {
-        let holeId = try await loadHoleId()
-        let hole = try await loadHole(holeId)
-        
-        if loadFloors {
-            let floors = try await ForumAPI.listAllFloors(holeId: holeId)
-            return await HoleModel(hole: hole, floors: floors, scrollTo: scrollTo)
-        } else {
-            return await HoleModel(hole: hole)
+        if let target = floorId ?? floor?.id {
+            let floors = try await ForumAPI.getFloorSurroundings(id: target, size: 5, knownFloor: floor)
+            guard let first = floors.first, first.ranking != nil else { throw URLError(.badServerResponse) }
+            let hole = try await ForumAPI.getHole(id: first.holeId)
+            return await HoleModel(hole: hole, floors: floors, scrollTo: target)
         }
+        if let hole { return await HoleModel(hole: hole) }
+        guard let holeId else { throw URLError(.badURL) }
+        let hole = try await ForumAPI.getHole(id: holeId)
+        return await HoleModel(hole: hole)
     }
 }
 
 struct HoleLoaderPage: View {
     let loader: HoleLoader
-    
+
     var body: some View {
-        AsyncContentView {
-            try await loader.load()
-        } content: { model in
-            HolePage(model)
+        AsyncContentView(
+            defaultAction: loader.load,
+            previousAction: { try await $0.loadPreviousFloors() },
+            nextAction: { try await $0.loadMoreFloors() }
+        ) { model, actions in
+            HolePage(model, pageActions: actions)
         }
     }
 }

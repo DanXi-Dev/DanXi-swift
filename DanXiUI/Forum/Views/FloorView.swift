@@ -20,9 +20,13 @@ struct FloorView: View {
     }
     
     private var isPoster: Bool {
-        floor.anonyname == holeModel.floors.first?.floor.anonyname
+        floor.anonyname == holeModel.hole.firstFloor.anonyname
     }
     
+    private var isFocusedFloor: Bool {
+        floor.id == holeModel.focusedFloorId
+    }
+
     var body: some View {
         FoldedView(expand: !floor.collapse) {
             VStack { // These stacks expand the text to fill list row so that hightlight function correctly highlights the entire row, not just the text frame.
@@ -45,6 +49,13 @@ struct FloorView: View {
         .listRowInsets(.zero)
         .padding(EdgeInsets(top: 6, leading: 12, bottom: 6, trailing: 12))
         .overlay(Color.gray.opacity(model.highlighted ? 0.4 : 0).listRowInsets(.zero).allowsHitTesting(false))
+        .overlay {
+            if isFocusedFloor {
+                RoundedRectangle(cornerRadius: 10, style: .continuous)
+                    .strokeBorder(Color.accentColor.opacity(0.65), lineWidth: 1.5)
+                    .allowsHitTesting(false)
+            }
+        }
         .onReceive(holeModel.scrollControl) { id in
             if id == presentation.id {
                 model.highlight()
@@ -85,7 +96,7 @@ struct FloorView: View {
         HStack(alignment: .firstTextBaseline) {
             Text(verbatim: "\(String(presentation.storey))F")
                 .fontWeight(.bold)
-                .foregroundColor(.secondary)
+                .foregroundColor(isFocusedFloor ? .accentColor : .secondary)
             
             Text(verbatim: "(##\(String(floor.id)))")
             

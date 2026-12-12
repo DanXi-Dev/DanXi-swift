@@ -5,6 +5,14 @@ import ViewUtils
 
 struct HolePage: View {
     @StateObject private var model: HoleModel
+    private let pageActions: AsyncPageActions?
+    @State private var positioned = false
+    @State private var measuredTarget = false
+    @State private var viewport: CGRect = .zero
+    @State private var pullingPastTop = false
+    @State private var previousVisible = false
+    @State private var previousFailed = false
+    @State private var previousAnchor: UUID?
     @ObservedObject private var profileStore = ProfileStore.shared
     @available(iOS 17.0, *)
     private var favoriteOrSubscribeTip : FavoriteOrSubscribeTip {.init()}
@@ -14,14 +22,18 @@ struct HolePage: View {
     private var hole: Hole {
         model.hole
     }
-    
-    init(_ hole: Hole) {
-        let model = HoleModel(hole: hole)
-        self._model = StateObject(wrappedValue: model)
+
+    private var shouldLoadPrevious: Bool {
+        measuredTarget && previousVisible && !pullingPastTop && !previousFailed && !model.startReached
     }
     
-    init(_ model: HoleModel) {
+    init(_ hole: Hole) {
+        self.init(HoleModel(hole: hole))
+    }
+    
+    init(_ model: HoleModel, pageActions: AsyncPageActions? = nil) {
         self._model = StateObject(wrappedValue: model)
+        self.pageActions = pageActions
     }
     
     var body: some View {
@@ -34,23 +46,43 @@ struct HolePage: View {
                         // On older platform, adjusting list section spacing will hide section header
                         // due to implementation of compactSectionSpacing.
                         Group {
-                            if #unavailable(iOS 17) {
+                            if !model.startReached, pageActions != nil {
+                                earlierRepliesIndicator
+                            } else if #unavailable(iOS 17) {
                                 header
                                     .listRowBackground(Color.clear)
                             }
                             
-                            AsyncCollection(model.filteredSegments, endReached: model.endReached, showsEndDivider: true, endRefreshAction: model.checkForNewReplies, action: model.loadMoreFloors) { segment in
+                            AsyncCollection(model.filteredSegments,
+                                            endReached: model.endReached,
+                                            showsEndDivider: true,
+                                            progressOnly: true,
+                                            endRefreshAction: model.checkForNewReplies,
+                                            action: pageActions?.next ?? model.loadMoreFloors) { segment in
                                 switch segment {
                                 case .floor(let presentation):
                                     // A single lazy child per floor keeps scroll geometry
                                     // stable; empty Section headers/footers are unnecessary here.
                                     VStack(alignment: .leading, spacing: 8) {
                                         if #available(iOS 17, *) {
-                                            if presentation.id == model.floors.first?.id {
+                                            if presentation.storey == 1 {
                                                 header
                                             }
                                         }
                                         FloorView(presentation: presentation)
+                                    }
+                                    .background {
+                                        if presentation.floor.id == model.focusedFloorId && !measuredTarget {
+                                            // The lazy stack only knows the actual height once the target appears.
+                                            GeometryReader { bounds in
+                                                Color.clear.onAppear {
+                                                    measuredTarget = true
+                                                    if bounds.size.height > viewport.height {
+                                                        proxy.scrollTo(presentation.id, anchor: .top)
+                                                    }
+                                                }
+                                            }
+                                        }
                                     }
                                     .id(presentation.id)
                                     .onDisappear {
@@ -88,10 +120,29 @@ struct HolePage: View {
                     // To add space before the tags.
                     .padding(.top, 30)
                     .padding(.bottom, 16)
+                    .onGeometryChange(for: Bool.self) { bounds in
+                        !model.startReached && bounds.frame(in: .global).minY > viewport.minY + 0.5
+                    } action: { pulling in
+                        pullingPastTop = pulling
+                    }
                 }
+                .onGeometryChange(for: CGRect.self) { bounds in
+                    model.focusedFloorId == nil ? .zero : bounds.frame(in: .global)
+                } action: { viewport = $0 }
                 .refreshable {
-                    try? await withHaptics(success: false) {
-                        try await model.refreshAllFloors()
+                    if !model.startReached, pageActions != nil {
+                        previousFailed = false
+                    } else {
+                        try? await withHaptics(success: false) {
+                            try await model.refreshAllFloors()
+                        }
+                    }
+                }
+                // A fast response during a pull would replace the visible rows
+                // before the refresh control finishes scrolling back to the top.
+                .task(id: shouldLoadPrevious) {
+                    if shouldLoadPrevious, let pageActions {
+                        await loadPrevious(using: pageActions)
                     }
                 }
             }
@@ -100,13 +151,17 @@ struct HolePage: View {
             .environment(\.allImageURL, model.imageURLs)
             .watermark()
             .screenshotAlert()
-            // put the onAppear modifier outside, to prevent initial scroll to be performed multiple times
             .onAppear {
-                if let initialScroll = model.initialScroll {
-                    model.scrollTo(floorId: initialScroll)
-                    // reset initial scroll to prevent the post from scrolling again.
-                    // the post would appear again, when, for example, user exit from image browser.
-                    model.initialScroll = nil
+                guard !positioned, let target = model.focusedFloorId,
+                      let row = model.floors.first(where: { $0.floor.id == target }) else { return }
+                positioned = true
+                proxy.scrollTo(row.id, anchor: .center)
+            }
+            .onChange(of: previousAnchor) { anchor in
+                // Wait for the lazy stack to register the prepended rows.
+                if let anchor {
+                    previousAnchor = nil
+                    proxy.scrollTo(anchor, anchor: UnitPoint(x: 0.5, y: 0.35))
                 }
             }
             .onReceive(model.scrollControl) { id in
@@ -163,6 +218,49 @@ struct HolePage: View {
         }
     }
     
+    private var earlierRepliesIndicator: some View {
+        ZStack {
+            if previousFailed {
+                Button { previousFailed = false } label: {
+                    Label(String(localized: "Retry", bundle: .module), systemImage: "arrow.clockwise")
+                        .labelStyle(.iconOnly)
+                        .frame(maxWidth: .infinity, minHeight: 50)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.borderless)
+            } else {
+                ProgressView()
+                    .opacity(pullingPastTop ? 0 : 1)
+            }
+        }
+        .frame(maxWidth: .infinity)
+        .frame(height: 50)
+        // LazyVStack can create this row before the initial jump or while offscreen.
+        .onGeometryChange(for: Bool.self) { bounds in
+            viewport.intersects(bounds.frame(in: .global))
+        } action: { previousVisible = $0 }
+        .onDisappear { previousVisible = false }
+    }
+
+    @MainActor
+    private func loadPrevious(using actions: AsyncPageActions) async {
+        let first = model.filteredFloors.first
+        do {
+            // A filter can hide a whole page without moving the indicator offscreen.
+            repeat {
+                let previousStart = model.floors.first?.id
+                try await actions.previous()
+                guard model.floors.first?.id != previousStart else { return }
+            } while !model.startReached && model.filteredFloors.first?.id == first?.id
+            previousFailed = false
+            if let first, first.id != model.filteredFloors.first?.id {
+                previousAnchor = first.id
+            }
+        } catch {
+            previousFailed = !Task.isCancelled
+        }
+    }
+
     private var header: some View {
         VStack(alignment: .leading) {
             if hole.locked {

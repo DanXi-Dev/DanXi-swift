@@ -4,30 +4,19 @@ import DanXiKit
 
 class HoleModel: ObservableObject {
     @MainActor
-    init(hole: Hole) {
+    init(hole: Hole, floors: [Floor] = [], scrollTo: Int? = nil) {
         self.hole = hole
-        self.floors = []
-        self.initialScroll = nil
+        self.floors = Self.presentations(for: floors, offset: 0, context: floors)
+        self.focusedFloorId = scrollTo
         self.isFavorite = FavoriteStore.shared.isFavorite(hole.id)
         self.subscribed = SubscriptionStore.shared.isSubscribed(hole.id)
-    }
-    
-    @MainActor
-    init(hole: Hole, floors: [Floor], scrollTo: Int? = nil) {
-        self.hole = hole
-        var floorPresentations: [FloorPresentation] = []
-        for (index, floor) in floors.enumerated() {
-            let floorPresentation = FloorPresentation(floor: floor, storey: index + 1, floors: floors)
-            floorPresentations.append(floorPresentation)
+        if let scrollTo {
+            endReached = floors.last?.id == hole.lastFloor.id
+            detachedFoldedFloorIds.insert(scrollTo)
         }
-        self.floors = floorPresentations
-        self.initialScroll = scrollTo
-        self.isFavorite = FavoriteStore.shared.isFavorite(hole.id)
-        self.subscribed = SubscriptionStore.shared.isSubscribed(hole.id)
-        
         filterFloors()
     }
-    
+
     @Published var hole: Hole
     @Published var floors: [FloorPresentation] {
         didSet {
@@ -56,17 +45,34 @@ class HoleModel: ObservableObject {
     @Published var loadingAll = false
     @Published var endReached = false
     
-    @MainActor
-    func insertFloors(floors: [FloorPresentation]) {
-        let ids = self.floors.map(\.floor.id)
-        self.floors += floors.filter { !ids.contains($0.floor.id) }
+    private var loadingPrevious = false
+    var startReached: Bool { (floors.first?.storey ?? 1) == 1 }
+    var allFloorsLoaded: Bool { startReached && endReached }
+
+    private static func presentations(for page: [Floor], offset: Int, context: [Floor]) -> [FloorPresentation] {
+        page.enumerated().map { index, floor in
+            FloorPresentation(floor: floor, storey: (floor.ranking ?? (offset + index)) + 1, floors: context)
+        }
     }
-    
+
     @MainActor
-    func replaceAllFloors(floors: [FloorPresentation]) {
-        self.floors = floors
+    func loadPreviousFloors() async throws {
+        guard !loadingPrevious, let first = floors.first, first.storey > 1 else { return }
+        loadingPrevious = true
+        defer { loadingPrevious = false }
+
+        let count = min(10, first.storey - 1)
+        let offset = first.storey - 1 - count
+        let page = try await ForumAPI.listFloorsInHole(holeId: hole.id, startFloor: offset, size: count)
+        try Task.checkCancellation()
+        guard floors.first?.id == first.id else { return }
+        var ids = Set(floors.map(\.floor.id))
+        let earlier = page.filter { ids.insert($0.id).inserted }
+        guard !earlier.isEmpty else { throw ForumPaginationError.noProgress }
+        let context = earlier + floors.map(\.floor)
+        floors.insert(contentsOf: Self.presentations(for: earlier, offset: offset, context: context), at: 0)
     }
-    
+
     func getFloor(floorId: Int) -> Floor? {
         if let floor = floors.first(where: { $0.floor.id == floorId })?.floor {
             return floor
@@ -103,41 +109,46 @@ class HoleModel: ObservableObject {
         let previousCount = filteredFloors.count
         while previousCount == filteredFloors.count {
             try Task.checkCancellation()
-            let previousRawCount = floors.count
-            let newFloors = try await ForumAPI.listFloorsInHole(holeId: hole.id, startFloor: floors.count)
+            // A jump may start in the middle. The last storey is the absolute
+            // offset of the next page, even if a prepend completes concurrently.
+            let last = floors.last
+            let offset = last?.storey ?? 0
+            let page = try await ForumAPI.listFloorsInHole(holeId: hole.id, startFloor: offset)
             try Task.checkCancellation()
-            if newFloors.isEmpty {
-                setEndReached(true)
+            guard floors.last?.id == last?.id else { return }
+            if page.isEmpty {
+                endReached = true
                 return
             }
-            let contextFloors = floors.map { $0.floor } + newFloors
-            let baseStory = self.floors.count + 1
-            var newPresentations: [FloorPresentation] = []
-            for (index, floor) in newFloors.enumerated() {
-                let presentation = FloorPresentation(floor: floor, storey: baseStory + index, floors: contextFloors)
-                newPresentations.append(presentation)
-            }
-            insertFloors(floors: newPresentations)
+            var ids = Set(floors.map(\.floor.id))
+            let later = page.filter { ids.insert($0.id).inserted }
+            guard !later.isEmpty else { throw ForumPaginationError.noProgress }
+            let context = floors.map(\.floor) + later
+            floors += Self.presentations(for: later, offset: offset, context: context)
             endReached = false
-            guard floors.count > previousRawCount else { throw ForumPaginationError.noProgress }
         }
     }
-    
+
+    @MainActor
+    private func replaceAllFloors(_ presentations: [FloorPresentation], preservingExisting: Bool) {
+        if preservingExisting {
+            // Inserting a missing prefix at the end would scramble a centered page.
+            let existing = Dictionary(uniqueKeysWithValues: floors.map { ($0.floor.id, $0) })
+            floors = presentations.map { existing[$0.floor.id] ?? $0 }
+        } else {
+            floors = presentations
+        }
+        endReached = true
+    }
+
     func refreshAllFloors() async throws {
         let hole = try await ForumAPI.getHole(id: hole.id)
         let floors = try await ForumAPI.listAllFloors(holeId: hole.id)
-        var presentations: [FloorPresentation] = []
-        for (index, floor) in floors.enumerated() {
-            let presentation = FloorPresentation(floor: floor, storey: index + 1, floors: floors)
-            presentations.append(presentation)
-        }
-        await replaceAllFloors(floors: presentations)
-        await setEndReached(true)
-        await MainActor.run {
-            self.hole = hole
-        }
+        let presentations = Self.presentations(for: floors, offset: 0, context: floors)
+        await replaceAllFloors(presentations, preservingExisting: false)
+        await MainActor.run { self.hole = hole }
     }
-    
+
     func loadAllFloors() async throws {
         await setLoadingAll(true)
         defer {
@@ -146,15 +157,10 @@ class HoleModel: ObservableObject {
             }
         }
         let floors = try await ForumAPI.listAllFloors(holeId: hole.id)
-        var presentations: [FloorPresentation] = []
-        for (index, floor) in floors.enumerated() {
-            let presentation = FloorPresentation(floor: floor, storey: index + 1, floors: floors)
-            presentations.append(presentation)
-        }
-        await insertFloors(floors: presentations)
-        await setEndReached(true)
+        let presentations = Self.presentations(for: floors, offset: 0, context: floors)
+        await replaceAllFloors(presentations, preservingExisting: true)
     }
-    
+
     // MARK: - Floor Filtering
     
     enum FilterOptions: Hashable {
@@ -190,7 +196,7 @@ class HoleModel: ObservableObject {
         case .all:
             filteredFloors = floors
         case .posterOnly:
-            let poster = floors.first?.floor.anonyname
+            let poster = hole.firstFloor.anonyname
             filteredFloors = floors.filter { $0.floor.anonyname == poster }
         case .user(let name):
             filteredFloors = floors.filter { $0.floor.anonyname == name }
@@ -283,7 +289,7 @@ class HoleModel: ObservableObject {
     
     // MARK: - Scrolling
     
-    @Published var initialScroll: Int?
+    let focusedFloorId: Int?
     
     /// The floor where you click the MentionView.
     @Published var scrollFrom: FloorPresentation?

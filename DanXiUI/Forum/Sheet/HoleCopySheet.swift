@@ -55,9 +55,9 @@ struct HoleCopySheet: View {
         NavigationStack {
             List(selection: $selectedIDs) {
                 Section {
-                    if !model.endReached || selectedIDs.count < model.floors.count {
+                    if !model.allFloorsLoaded || selectedIDs.count < model.floors.count {
                         AsyncButton {
-                            if !model.endReached {
+                            if !model.allFloorsLoaded {
                                 try await model.loadAllFloors()
                             }
                             selectedIDs = Set(model.floors.map(\.floor).map(\.id))
@@ -66,7 +66,7 @@ struct HoleCopySheet: View {
                         }
                     }
                     
-                    if selectedIDs.count == model.floors.count && model.endReached {
+                    if selectedIDs.count == model.floors.count && model.allFloorsLoaded {
                         Button {
                             selectedIDs = []
                         } label: {
@@ -78,7 +78,7 @@ struct HoleCopySheet: View {
                 ForEach(model.floors) { presentation in
                     VStack(alignment: .leading, spacing: 8) {
                         HStack(alignment: .firstTextBaseline) {
-                            PosterView(name: presentation.floor.anonyname, isPoster: presentation.floor.anonyname == model.floors.first?.floor.anonyname)
+                            PosterView(name: presentation.floor.anonyname, isPoster: presentation.floor.anonyname == model.hole.firstFloor.anonyname)
                             Spacer()
                             Text(verbatim: "\(presentation.storey)F")
                                 .bold()
@@ -94,7 +94,7 @@ struct HoleCopySheet: View {
                     .tag(presentation.floor.id)
                 }
                 
-                if !model.endReached {
+                if !model.allFloorsLoaded {
                     AsyncButton {
                         try await model.loadAllFloors()
                     } label: {

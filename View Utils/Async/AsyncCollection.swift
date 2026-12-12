@@ -13,10 +13,13 @@ public struct AsyncCollection<Item: Identifiable & Sendable, Content: View>: Vie
                 _ items: [Item],
                 endReached: Bool,
                 showsEndDivider: Bool = false,
+                progressOnly: Bool = false,
                 endRefreshAction: (() async throws -> Void)? = nil,
                 action: @escaping () async throws -> Void,
                 @ViewBuilder content: @escaping (Item) -> Content) {
-        nestedView = AnyView(ComplexAsyncCollection(style: style, items, endReached: endReached, showsEndDivider: showsEndDivider, endRefreshAction: endRefreshAction, action: action, content: content))
+        nestedView = AnyView(ComplexAsyncCollection(style: style, items, endReached: endReached,
+                                                  showsEndDivider: showsEndDivider, progressOnly: progressOnly,
+                                                  endRefreshAction: endRefreshAction, action: action, content: content))
     }
     
     public var body: some View {
@@ -111,6 +114,7 @@ private struct ComplexAsyncCollection<Item: Identifiable, Content: View>: View {
     private let loadingAction: () async throws -> Void
     private let endReached: Bool
     private let showsEndDivider: Bool
+    private let progressOnly: Bool
     private let endRefreshAction: (() async throws -> Void)?
     @Environment(\.displayScale) private var displayScale
 
@@ -120,6 +124,7 @@ private struct ComplexAsyncCollection<Item: Identifiable, Content: View>: View {
          _ items: [Item],
          endReached: Bool,
          showsEndDivider: Bool,
+         progressOnly: Bool,
          endRefreshAction: (() async throws -> Void)?,
          action: @escaping () async throws -> Void,
          @ViewBuilder content: @escaping (Item) -> Content) {
@@ -127,6 +132,7 @@ private struct ComplexAsyncCollection<Item: Identifiable, Content: View>: View {
         self.items = items
         self.endReached = endReached
         self.showsEndDivider = showsEndDivider
+        self.progressOnly = progressOnly
         self.endRefreshAction = endRefreshAction
         self.loadingAction = action
         self.content = content
@@ -183,7 +189,11 @@ private struct ComplexAsyncCollection<Item: Identifiable, Content: View>: View {
                         if endReached { refreshEnd() } else { loadMore(retry: true) }
                     }
                 } else if loader.isLoading {
-                    style.contentStyle.loadingView()
+                    if progressOnly {
+                        ProgressView()
+                    } else {
+                        style.contentStyle.loadingView()
+                    }
                 } else if endReached {
                     if endRefreshAction != nil {
                         Button { refreshEnd() } label: {
@@ -195,6 +205,9 @@ private struct ComplexAsyncCollection<Item: Identifiable, Content: View>: View {
                     } else {
                         endDivider
                     }
+                } else if progressOnly {
+                    ProgressView()
+                        .onAppear { loadMore() }
                 } else {
                     Button { loadMore() } label: {
                         Text("Load More", bundle: .module)

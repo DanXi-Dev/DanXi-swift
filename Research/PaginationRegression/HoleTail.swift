@@ -1,6 +1,9 @@
 import Foundation
 import Combine
-struct Floor: Equatable { let id: Int }
+struct Floor: Equatable {
+    let id: Int
+    var ranking: Int?
+}
 struct Hole { let id: Int }
 struct FloorPresentation: Identifiable {
     let id = UUID()
@@ -10,13 +13,16 @@ struct FloorPresentation: Identifiable {
 }
 @MainActor enum ForumAPI {
     static var calls: [Int] = []
+    static var sizes: [Int?] = []
+    static var all: [Floor] = []
     static var fetch: (Int) async throws -> [Floor] = { _ in [] }
-    static func listFloorsInHole(holeId: Int, startFloor: Int) async throws -> [Floor] {
+    static func listFloorsInHole(holeId: Int, startFloor: Int, size: Int? = nil) async throws -> [Floor] {
         calls.append(startFloor)
+        sizes.append(size)
         return try await fetch(startFloor)
     }
     static func getHole(id: Int) async throws -> Hole { Hole(id: id) }
-    static func listAllFloors(holeId: Int) async throws -> [Floor] { [] }
+    static func listAllFloors(holeId: Int) async throws -> [Floor] { all }
 }
 extension Bundle { static let module = Bundle.main }
 @main struct HoleTailRegression {
@@ -54,5 +60,49 @@ extension Bundle { static let module = Bundle.main }
         precondition(model.endReached && !model.loading)
         withExtendedLifetime(observation) {}
         print("PASS: EOF recheck, empty response preserves rows, append preserves IDs, cursor continuation, single flight, error retry")
+        try await testCenteredPage()
+    }
+
+    @MainActor static func testCenteredPage() async throws {
+        let model = HoleTailModel()
+        let rows = (0..<30).map { Floor(id: 100 + 3 * $0, ranking: $0) }
+        ForumAPI.all = rows
+        ForumAPI.calls = []
+        ForumAPI.sizes = []
+        model.floors = rows[13...23].map { FloorPresentation(floor: $0, storey: $0.ranking! + 1, floors: []) }
+        let originalIDs = model.floors.map(\.id)
+        ForumAPI.fetch = { offset in
+            if offset == 24 {
+                try await Task.sleep(for: .milliseconds(30))
+                return Array(rows[24...])
+            }
+            try await Task.sleep(for: .milliseconds(10))
+            return Array(rows[3..<13])
+        }
+        async let next: Void = model.loadMoreFloors()
+        async let previous: Void = model.loadPreviousFloors()
+        async let duplicate: Void = model.loadPreviousFloors()
+        _ = try await (next, previous, duplicate)
+        precondition(ForumAPI.calls.sorted() == [3, 24] && ForumAPI.sizes.compactMap { $0 } == [10])
+        precondition(model.floors.map(\.floor) == Array(rows[3...]))
+        precondition(model.floors.map(\.storey) == Array(4...30))
+        precondition(model.floors[10...20].map(\.id) == originalIDs)
+        ForumAPI.fetch = { _ in [] }
+        try await model.loadMoreFloors()
+        precondition(model.endReached && !model.allFloorsLoaded)
+        ForumAPI.fetch = { _ in [rows[3]] }
+        do { try await model.loadPreviousFloors(); fatalError("Repeated page") }
+        catch ForumPaginationError.noProgress {}
+        ForumAPI.fetch = { _ in Array(rows.prefix(3)) }
+        try await model.loadPreviousFloors()
+        precondition(ForumAPI.calls.last == 0 && ForumAPI.sizes.last == 3)
+        precondition(model.allFloorsLoaded && model.floors.map(\.floor) == rows)
+        let count = ForumAPI.calls.count
+        try await model.loadPreviousFloors()
+        precondition(ForumAPI.calls.count == count)
+        model.floors = Array(model.floors[13...23])
+        try await model.loadAllFloors()
+        precondition(model.floors.map(\.floor) == rows && model.floors[13...23].map(\.id) == originalIDs)
+        print("PASS: concurrent prepend and append, absolute storeys, retry, clipped prefix, full-list order")
     }
 }
