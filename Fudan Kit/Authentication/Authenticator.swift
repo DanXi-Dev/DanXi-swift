@@ -66,6 +66,18 @@ public actor Authenticator {
         throw CampusError.loginFailed
     }
     
+    /// Redeem the one-time ticket only once, then reuse the normal service session.
+    func completeLogin(callback: URL, credential: Credential) async throws {
+        try Task.checkCancellation()
+        guard let host = callback.host, CredentialStore.shared.credential == credential else { throw SecondaryAuthentication.Failure.expired }
+        guard let (_, response) = try await directFetch(request: constructRequest(callback)),
+              response.url?.host == host, let http = response as? HTTPURLResponse,
+              (200..<300).contains(http.statusCode) else { throw CampusError.loginFailed }
+        try Task.checkCancellation()
+        guard CredentialStore.shared.credential == credential else { throw SecondaryAuthentication.Failure.expired }
+        loginStatus[host] = Date()
+    }
+
     public func resetLoginStatus() {
         loginStatus.removeAll()
     }

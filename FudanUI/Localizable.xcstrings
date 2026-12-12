@@ -712,6 +712,26 @@
         }
       }
     },
+    "Additional verification required" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "需要二次认证"
+          }
+        }
+      }
+    },
+    "Tap to verify and view usage" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "轻点验证，查看用电记录"
+          }
+        }
+      }
+    },
     "Electricity Usage History" : {
       "localizations" : {
         "zh-Hans" : {
