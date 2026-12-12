@@ -3,10 +3,7 @@ import Disk
 import DanXiKit
 import Combine
 
-enum SearchScope: Hashable {
-    case fuzzy
-    case accurate
-}
+typealias SearchScope = FloorSearchQuery.Mode
 
 @MainActor
 class SearchModel: ObservableObject {
@@ -27,6 +24,16 @@ class SearchModel: ObservableObject {
     @Published var history: [String]
     
     @Published var scope: SearchScope = .fuzzy
+    @Published var floorScope: FloorSearchQuery.Scope = .all
+    @Published var timeField: FloorSearchQuery.TimeField = .created
+    @Published var filterDates = false
+    @Published var startDate = Date()
+    @Published var endDate = Date()
+
+    var query: FloorSearchQuery {
+        FloorSearchQuery(keyword: searchText, mode: scope, scope: floorScope, timeField: timeField,
+                         dates: filterDates ? startDate...max(startDate, endDate) : nil)
+    }
     
     init() {
         if let cachedHistory = try? Disk.retrieve("fduhole/search-history.json", from: .appGroup, as: [String].self) {

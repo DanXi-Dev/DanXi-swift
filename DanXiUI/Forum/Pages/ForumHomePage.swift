@@ -77,6 +77,7 @@ private struct BrowseWrpper: View {
             .searchScopes($searchModel.scope) {
                 Text("Fuzzy", bundle: .module).tag(SearchScope.fuzzy)
                 Text("Accurate", bundle: .module).tag(SearchScope.accurate)
+                Text("Advanced", bundle: .module).tag(SearchScope.advanced)
             }
             .onSubmit(of: .search) {
                 searchModel.submitted = true
