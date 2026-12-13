@@ -7,7 +7,7 @@ class StickerStore: ObservableObject {
     
     var stickers: [Sticker]
     var stickerSet: Set<String>
-    var stickerImage: [String: LoadedImage]
+    @Published private(set) var stickerImage: [String: LoadedImage]
     
     var initialized = false
     private var initializingTask: Task<Void, Error>?

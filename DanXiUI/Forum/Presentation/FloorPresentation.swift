@@ -1,29 +1,33 @@
-import SwiftUI
-import DanXiKit
+import Foundation
 import MarkdownUI
+import DanXiKit
 
 struct FloorPresentation: Identifiable {
     init(floor: Floor, storey: Int, floors: [Floor] = []) {
         self.floor = floor
         self.storey = storey
-        self.sections = parseFloorContent(content: floor.content, mentions: floor.mentions, floors: floors)
-        self.replyTo = parseFirstMention(content: floor.content)
-        self.imageURLs = parseFloorImageURLs(content: floor.content)
+        self.content = FloorContent(floor.content, mentions: floor.mentions, floors: floors)
     }
-    
+
     let id = UUID()
-    let sections: [FloorSection]
-    let imageURLs: [URL]
-    let replyTo: Int?
-    
+    let content: FloorContent
+    var replyTo: Int? { content.replyTo }
+    var imageURLs: [URL] { content.imageURLs }
+
     let floor: Floor
     let storey: Int
 }
 
-enum FloorSection {
-    case localMention(Floor)
-    case remoteMention(Mention)
-    case text(MarkdownContent)
+enum FloorMention {
+    case local(Floor)
+    case remote(Mention)
+
+    var floorId: Int {
+        switch self {
+        case .local(let floor): floor.id
+        case .remote(let mention): mention.floorId
+        }
+    }
 }
 
 /// Normalizes downloaded floor content to Unix LF line endings before other preprocessing.
@@ -37,96 +41,99 @@ func normalizeLineEndings(content: String) -> String {
         .replacingOccurrences(of: "\r", with: "\n")
 }
 
-func convertInlineImages(content: String) -> String {
-    var modifiedContent = content
-    let pattern = /!\[[^\]]*\]\((?<filename>https?:\/\/.*?)(?=\"|\))(?<optionalpart>\".*\")?\)/
-    modifiedContent.replace(pattern) { match in
-        "\n\n\(content[match.range])\n\n"
-    }
-    return modifiedContent
-}
-
 /// This is a temporary fix for issue #201 by removing deep quotes
-func temporaryFixForContentOverflow(_ content: String) -> String {
-    let pattern = "^(>){4,}"
-    guard let regex = try? NSRegularExpression(pattern: pattern, options: []) else {
-        return content
+private func limitQuoteDepth(_ content: String) -> String {
+    guard content.contains(">>>>") else { return content }
+    let protected = MarkdownSource(content)
+    var result = content
+    for match in content.matches(of: /(?m)^>{4,}/).reversed() where !protected.protects(match.range) {
+        result.replaceSubrange(match.range, with: ">>>")
     }
-    let lines = content.components(separatedBy: "\n")
-    let processedLines = lines.map { line -> String in
-        return regex.stringByReplacingMatches(in: line, options: [], range: NSRange(location: 0, length: line.utf16.count), withTemplate: ">>>")
-    }
-    return processedLines.joined(separator: "\n")
+    return result
 }
 
-func preprocessFloorContent(content: String) -> String {
-    let normalizedContent = normalizeLineEndings(content: content)
-    let overflowFixedContent = temporaryFixForContentOverflow(normalizedContent)
-    return convertInlineImages(content: overflowFixedContent)
-}
+/// Keep the body in one Markdown document so a reference cannot break a list,
+/// blockquote, emphasis span, or a link definition elsewhere in the floor.
+struct FloorContent {
+    private struct Reference {
+        let range: Range<String.Index>
+        let mention: FloorMention
+        let url: String
+    }
 
-func parseFloorContent(content: String, mentions: [Mention], floors: [Floor]) -> [FloorSection] {
-    var partialContent = preprocessFloorContent(content: content)
-    var sections: [FloorSection] = []
-    var count = 0
-    
-    while let match = partialContent.firstMatch(of: /(?<prefix>#{1,2})(?<id>\d+)/) {
-        // first part of text
-        let previous = String(partialContent[partialContent.startIndex..<match.range.lowerBound])
-        if !previous.isEmpty {
-            count += 1
-            let markdown = MarkdownContent(previous)
-            sections.append(.text(markdown))
-        }
-        
-        // match
-        if match.prefix == "##" { // floor match
-            let floorId = Int(match.id)
-            if let floor = floors.filter({ $0.id == floorId }).first {
-                count += 1
-                sections.append(.localMention(floor))
-            } else if let mention = mentions.filter({ $0.floorId == floorId }).first {
-                count += 1
-                sections.append(.remoteMention(mention))
+    private let source: String
+    private let references: [Reference]
+    let leadingMention: FloorMention?
+    let document: MarkdownDocument?
+    let mentionsByURL: [String: FloorMention]
+    let replyTo: Int?
+    let imageURLs: [URL]
+
+    init(_ content: String, mentions: [Mention] = [], floors: [Floor] = []) {
+        let source = limitQuoteDepth(normalizeLineEndings(content: content))
+        self.source = source
+        let protected = MarkdownSource(source)
+        var references: [Reference] = []
+        var replyTo: Int?
+        for match in source.matches(of: /(?<prefix>#{1,2})(?<id>\d+)/) {
+            let start = match.range.lowerBound
+            if start > source.startIndex, source[source.index(before: start)] == "#" { continue }
+            guard !protected.protectsMention(match.range), let id = Int(match.id) else { continue }
+            let mention: FloorMention
+            if match.prefix == "##" {
+                if replyTo == nil { replyTo = id }
+                if let floor = floors.first(where: { $0.id == id }) { mention = .local(floor) }
+                else if let posted = mentions.first(where: { $0.floorId == id }) { mention = .remote(posted) }
+                else { continue }
+            } else {
+                guard let posted = mentions.first(where: { $0.holeId == id }) else { continue }
+                mention = .remote(posted)
             }
-        } else if let holeId = Int(match.id) { // hole match
-            if let mention = mentions.filter({ $0.holeId == holeId }).first {
-                count += 1
-                sections.append(.remoteMention(mention))
+            let kind = match.prefix == "##" ? "floor" : "hole"
+            references.append(Reference(range: match.range, mention: mention, url: "danxi-mention://\(kind)/\(id)"))
+        }
+        self.references = references
+        self.replyTo = replyTo
+
+        var bodyStart = source.startIndex
+        var bodyReferences = references[...]
+        if let first = references.first, source[..<first.range.lowerBound].allSatisfy(\.isWhitespace) {
+            leadingMention = first.mention
+            bodyStart = first.range.upperBound
+            bodyReferences = bodyReferences.dropFirst()
+        } else {
+            leadingMention = nil
+        }
+        var body = ""
+        var mentionsByURL: [String: FloorMention] = [:]
+        for reference in bodyReferences {
+            body += source[bodyStart..<reference.range.lowerBound]
+            body += "![\(source[reference.range])](\(reference.url))"
+            mentionsByURL[reference.url] = reference.mention
+            bodyStart = reference.range.upperBound
+        }
+        body += source[bodyStart...]
+        self.document = body.allSatisfy(\.isWhitespace) ? nil : MarkdownDocument(body)
+        self.mentionsByURL = mentionsByURL
+        if source.contains("![") {
+            let imageSources = MarkdownContent.imageSources(in: protected.replacingMath { _ in "x" })
+            self.imageURLs = imageSources.compactMap { value in
+                guard let url = URL(string: value), let scheme = url.scheme?.lowercased(),
+                      scheme == "https" || scheme == "http" else { return nil }
+                return url
             }
-        }
-        
-        // cut
-        partialContent = String(partialContent[match.range.upperBound..<partialContent.endIndex])
-    }
-    
-    sections.append(.text(MarkdownContent(partialContent)))
-    return sections
-}
-
-func parseFloorImageURLs(content: String) -> [URL] {
-    guard let attributed = try? AttributedString(markdown: content) else {
-        return []
-    }
-    var imageURLs: [URL] = []
-    for run in attributed.runs {
-        if let imageURL = run.imageURL,
-           imageURL.absoluteString.starts(with: "http") {
-            imageURLs.append(imageURL)
+        } else {
+            self.imageURLs = []
         }
     }
-    return imageURLs
-}
 
-func parseFirstMention(content: String) -> Int? {
-    let pattern = #/
-        \#\#
-        (?<id> \d+)
-    /#
-    if let result = content.firstMatch(of: pattern) {
-        return Int(result.id)
+    func copyText(mentionLabel: (FloorMention) -> String) -> String {
+        var text = source
+        for reference in references.reversed() {
+            text.replaceSubrange(reference.range, with: mentionLabel(reference.mention))
+        }
+        return replaceMarkdownTags(text)
     }
-    return nil
 }
 
 extension Floor {
