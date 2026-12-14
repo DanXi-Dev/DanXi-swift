@@ -57,7 +57,7 @@ public enum ClassroomAPI {
         var component = URLComponents(string: "https://webvpn.fudan.edu.cn/http/77726476706e69737468656265737421a1a70fca737e39032e46df/")!
         component.queryItems = [URLQueryItem(name: "b", value: building.rawValue)]
         let url = component.url!
-        let (data, _) = try await URLSession.campusSession.data(from: url)
+        let data = try await Authenticator.shared.authenticate(url, loginURL: WebVPNCookieStore.loginURL)
         
         var classrooms: [Classroom] = []
         
