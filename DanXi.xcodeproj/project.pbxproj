@@ -24,6 +24,11 @@
 		2773A2B52D46B67600DF9682 /* WalletWidget.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2773A2B42D46B67600DF9682 /* WalletWidget.swift */; };
 		2773A2B72D46BAEF00DF9682 /* WidgetWrapper.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2773A2B62D46BAEF00DF9682 /* WidgetWrapper.swift */; };
 		A1C017A12F0A4B7E8D9C0102 /* QRCodeWidget.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1C017A12F0A4B7E8D9C0101 /* QRCodeWidget.swift */; };
+		B2D028A12F0B4C8E9A100005 /* DanXiWatchWidgetBundle.swift in Sources */ = {isa = PBXBuildFile; fileRef = B2D028A12F0B4C8E9A100004 /* DanXiWatchWidgetBundle.swift */; };
+		B2D028A12F0B4C8E9A100007 /* WatchQRCodeWidget.swift in Sources */ = {isa = PBXBuildFile; fileRef = B2D028A12F0B4C8E9A100006 /* WatchQRCodeWidget.swift */; };
+		B2D028A12F0B4C8E9A100009 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = B2D028A12F0B4C8E9A100008 /* Assets.xcassets */; };
+		B2D028A12F0B4C8E9A10000C /* Localizable.xcstrings in Resources */ = {isa = PBXBuildFile; fileRef = 273110102D01BDD700A347DA /* Localizable.xcstrings */; };
+		B2D028A12F0B4C8E9A100015 /* DanXi Watch Widget.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = B2D028A12F0B4C8E9A100002 /* DanXi Watch Widget.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 		2778D5F62891C664009F4DB1 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 2778D5F52891C664009F4DB1 /* Assets.xcassets */; };
 		2778D6272891D22D009F4DB1 /* SettingsPage.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2778D60B2891D22D009F4DB1 /* SettingsPage.swift */; };
 		2778D62A2891D22D009F4DB1 /* ContentView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2778D6112891D22D009F4DB1 /* ContentView.swift */; };
@@ -57,6 +62,13 @@
 			proxyType = 1;
 			remoteGlobalIDString = 27536EBC29DC9A8100894A98;
 			remoteInfo = "DanXi Wigdet";
+		};
+		B2D028A12F0B4C8E9A100013 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 8AC7A5C526872C3E00C9CD98 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = B2D028A12F0B4C8E9A100001;
+			remoteInfo = "DanXi Watch Widget";
 		};
 /* End PBXContainerItemProxy section */
 
@@ -92,6 +104,17 @@
 			name = "Embed Watch Content";
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		B2D028A12F0B4C8E9A100016 /* Embed Foundation Extensions */ = {
+			isa = PBXCopyFilesBuildPhase;
+			buildActionMask = 2147483647;
+			dstPath = "";
+			dstSubfolderSpec = 13;
+			files = (
+				B2D028A12F0B4C8E9A100015 /* DanXi Watch Widget.appex in Embed Foundation Extensions */,
+			);
+			name = "Embed Foundation Extensions";
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXCopyFilesBuildPhase section */
 
 /* Begin PBXFileReference section */
@@ -119,6 +142,12 @@
 		2773A2B42D46B67600DF9682 /* WalletWidget.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WalletWidget.swift; sourceTree = "<group>"; };
 		2773A2B62D46BAEF00DF9682 /* WidgetWrapper.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WidgetWrapper.swift; sourceTree = "<group>"; };
 		A1C017A12F0A4B7E8D9C0101 /* QRCodeWidget.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = QRCodeWidget.swift; sourceTree = "<group>"; };
+		B2D028A12F0B4C8E9A100002 /* DanXi Watch Widget.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = "DanXi Watch Widget.appex"; sourceTree = BUILT_PRODUCTS_DIR; };
+		B2D028A12F0B4C8E9A100004 /* DanXiWatchWidgetBundle.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DanXiWatchWidgetBundle.swift; sourceTree = "<group>"; };
+		B2D028A12F0B4C8E9A100006 /* WatchQRCodeWidget.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WatchQRCodeWidget.swift; sourceTree = "<group>"; };
+		B2D028A12F0B4C8E9A100008 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
+		B2D028A12F0B4C8E9A10000A /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
+		B2D028A12F0B4C8E9A10000B /* WatchWidgetExtension.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = WatchWidgetExtension.entitlements; sourceTree = "<group>"; };
 		2778D5F52891C664009F4DB1 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
 		2778D60B2891D22D009F4DB1 /* SettingsPage.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = SettingsPage.swift; sourceTree = "<group>"; };
 		2778D6112891D22D009F4DB1 /* ContentView.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = ContentView.swift; sourceTree = "<group>"; };
@@ -174,6 +203,13 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		B2D028A12F0B4C8E9A10000E /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXFrameworksBuildPhase section */
 
 /* Begin PBXGroup section */
@@ -208,6 +244,18 @@
 				27536EC729DC9A8300894A98 /* Info.plist */,
 			);
 			path = Widget;
+			sourceTree = "<group>";
+		};
+		B2D028A12F0B4C8E9A100003 /* WatchWidget */ = {
+			isa = PBXGroup;
+			children = (
+				B2D028A12F0B4C8E9A100004 /* DanXiWatchWidgetBundle.swift */,
+				B2D028A12F0B4C8E9A100006 /* WatchQRCodeWidget.swift */,
+				B2D028A12F0B4C8E9A10000B /* WatchWidgetExtension.entitlements */,
+				B2D028A12F0B4C8E9A100008 /* Assets.xcassets */,
+				B2D028A12F0B4C8E9A10000A /* Info.plist */,
+			);
+			path = WatchWidget;
 			sourceTree = "<group>";
 		};
 		2778D6342891D316009F4DB1 /* Resources */ = {
@@ -272,6 +320,7 @@
 				8AA9F876269D97BE0085D93D /* Shared */,
 				8AC7A5CF26872C3E00C9CD98 /* iOS */,
 				274C197129D1BF9B000DE221 /* watchOS */,
+				B2D028A12F0B4C8E9A100003 /* WatchWidget */,
 				27536EC029DC9A8100894A98 /* Widget */,
 				8AC7A5CE26872C3E00C9CD98 /* Products */,
 				7795D21A27D82B1C00840D02 /* Frameworks */,
@@ -289,6 +338,7 @@
 			children = (
 				8AC7A5CD26872C3E00C9CD98 /* Danta.app */,
 				274C197029D1BF9B000DE221 /* DanXi Watch.app */,
+				B2D028A12F0B4C8E9A100002 /* DanXi Watch Widget.appex */,
 				27536EBD29DC9A8100894A98 /* DanXi Widget.appex */,
 			);
 			name = Products;
@@ -316,10 +366,12 @@
 				274C196C29D1BF9B000DE221 /* Sources */,
 				274C196D29D1BF9B000DE221 /* Frameworks */,
 				274C196E29D1BF9B000DE221 /* Resources */,
+				B2D028A12F0B4C8E9A100016 /* Embed Foundation Extensions */,
 			);
 			buildRules = (
 			);
 			dependencies = (
+				B2D028A12F0B4C8E9A100014 /* PBXTargetDependency */,
 			);
 			name = "DanXi Watch";
 			packageProductDependencies = (
@@ -328,6 +380,23 @@
 			productName = "DanXi-watch Watch App";
 			productReference = 274C197029D1BF9B000DE221 /* DanXi Watch.app */;
 			productType = "com.apple.product-type.application";
+		};
+		B2D028A12F0B4C8E9A100001 /* DanXi Watch Widget */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = B2D028A12F0B4C8E9A100012 /* Build configuration list for PBXNativeTarget "DanXi Watch Widget" */;
+			buildPhases = (
+				B2D028A12F0B4C8E9A10000D /* Sources */,
+				B2D028A12F0B4C8E9A10000E /* Frameworks */,
+				B2D028A12F0B4C8E9A10000F /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			name = "DanXi Watch Widget";
+			productName = "DanXi Watch Widget";
+			productReference = B2D028A12F0B4C8E9A100002 /* DanXi Watch Widget.appex */;
+			productType = "com.apple.product-type.app-extension";
 		};
 		27536EBC29DC9A8100894A98 /* DanXi Widget */ = {
 			isa = PBXNativeTarget;
@@ -393,6 +462,9 @@
 					8AC7A5CC26872C3E00C9CD98 = {
 						CreatedOnToolsVersion = 12.5.1;
 					};
+					B2D028A12F0B4C8E9A100001 = {
+						CreatedOnToolsVersion = 16.3;
+					};
 				};
 			};
 			buildConfigurationList = 8AC7A5C826872C3E00C9CD98 /* Build configuration list for PBXProject "DanXi" */;
@@ -416,6 +488,7 @@
 			targets = (
 				8AC7A5CC26872C3E00C9CD98 /* DanXi */,
 				274C196F29D1BF9B000DE221 /* DanXi Watch */,
+				B2D028A12F0B4C8E9A100001 /* DanXi Watch Widget */,
 				27536EBC29DC9A8100894A98 /* DanXi Widget */,
 			);
 		};
@@ -450,6 +523,15 @@
 				F13306D82BA5766C005361D2 /* InfoPlist.xcstrings in Resources */,
 				27C6B4782C2B3895006841C7 /* Localizable.xcstrings in Resources */,
 				2778D5F62891C664009F4DB1 /* Assets.xcassets in Resources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		B2D028A12F0B4C8E9A10000F /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				B2D028A12F0B4C8E9A10000C /* Localizable.xcstrings in Resources */,
+				B2D028A12F0B4C8E9A100009 /* Assets.xcassets in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -503,6 +585,15 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		B2D028A12F0B4C8E9A10000D /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				B2D028A12F0B4C8E9A100005 /* DanXiWatchWidgetBundle.swift in Sources */,
+				B2D028A12F0B4C8E9A100007 /* WatchQRCodeWidget.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXSourcesBuildPhase section */
 
 /* Begin PBXTargetDependency section */
@@ -514,6 +605,11 @@
 			);
 			target = 27536EBC29DC9A8100894A98 /* DanXi Widget */;
 			targetProxy = 27D3A4992BBC9D5300350D21 /* PBXContainerItemProxy */;
+		};
+		B2D028A12F0B4C8E9A100014 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = B2D028A12F0B4C8E9A100001 /* DanXi Watch Widget */;
+			targetProxy = B2D028A12F0B4C8E9A100013 /* PBXContainerItemProxy */;
 		};
 /* End PBXTargetDependency section */
 
@@ -856,6 +952,69 @@
 			};
 			name = Release;
 		};
+		B2D028A12F0B4C8E9A100010 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+				ASSETCATALOG_COMPILER_WIDGET_BACKGROUND_COLOR_NAME = WidgetBackground;
+				CLANG_CXX_LANGUAGE_STANDARD = "gnu++20";
+				CODE_SIGN_ENTITLEMENTS = WatchWidget/WatchWidgetExtension.entitlements;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 500;
+				ENABLE_PREVIEWS = YES;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = WatchWidget/Info.plist;
+				INFOPLIST_KEY_CFBundleDisplayName = "DanXi Watch Widget";
+				INFOPLIST_KEY_NSHumanReadableCopyright = "";
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				MARKETING_VERSION = 2.4.2;
+				PRODUCT_BUNDLE_IDENTIFIER = "io.github.danxi-dev.dan-xi.watchapp.widget";
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = watchos;
+				SKIP_INSTALL = YES;
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = 4;
+				WATCHOS_DEPLOYMENT_TARGET = 11.0;
+			};
+			name = Debug;
+		};
+		B2D028A12F0B4C8E9A100011 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+				ASSETCATALOG_COMPILER_WIDGET_BACKGROUND_COLOR_NAME = WidgetBackground;
+				CLANG_CXX_LANGUAGE_STANDARD = "gnu++20";
+				CODE_SIGN_ENTITLEMENTS = WatchWidget/WatchWidgetExtension.entitlements;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 500;
+				ENABLE_PREVIEWS = YES;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = WatchWidget/Info.plist;
+				INFOPLIST_KEY_CFBundleDisplayName = "DanXi Watch Widget";
+				INFOPLIST_KEY_NSHumanReadableCopyright = "";
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				MARKETING_VERSION = 2.4.2;
+				PRODUCT_BUNDLE_IDENTIFIER = "io.github.danxi-dev.dan-xi.watchapp.widget";
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = watchos;
+				SKIP_INSTALL = YES;
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = 4;
+				VALIDATE_PRODUCT = YES;
+				WATCHOS_DEPLOYMENT_TARGET = 11.0;
+			};
+			name = Release;
+		};
 /* End XCBuildConfiguration section */
 
 /* Begin XCConfigurationList section */
@@ -891,6 +1050,15 @@
 			buildConfigurations = (
 				8AC7A63526872C4100C9CD98 /* Debug */,
 				8AC7A63626872C4100C9CD98 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		B2D028A12F0B4C8E9A100012 /* Build configuration list for PBXNativeTarget "DanXi Watch Widget" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				B2D028A12F0B4C8E9A100010 /* Debug */,
+				B2D028A12F0B4C8E9A100011 /* Release */,
 			);
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;

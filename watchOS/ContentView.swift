@@ -23,17 +23,38 @@ struct ContentView: View {
         }
     }
     
+    private func handleOpenURL(_ url: URL) {
+        guard url.scheme == "fduhole",
+              url.host == "navigation" else {
+            return
+        }
+
+        let path = url.path.trimmingCharacters(in: CharacterSet(charactersIn: "/"))
+        guard path == "campus",
+              let components = URLComponents(url: url, resolvingAgainstBaseURL: false),
+              let section = components.queryItems?.first(where: { $0.name == "section" })?.value else {
+            return
+        }
+
+        campusNavigator.navigate(to: section)
+    }
+    
     var body: some View {
-        NavigationStack {
+        Group {
             if campusModel.loggedIn {
                 CampusContent()
             } else {
-                WatchWelcomePage(showLoginSheet: $showLoginSheet, syncOperation: syncCredentials)
+                NavigationStack {
+                    WatchWelcomePage(showLoginSheet: $showLoginSheet, syncOperation: syncCredentials)
+                }
             }
         }
         .environmentObject(navigator)
         .environmentObject(tabViewModel)
         .environmentObject(campusNavigator)
+        .onOpenURL { url in
+            handleOpenURL(url)
+        }
         .sheet(isPresented: $showLoginSheet) {
             LoginSheet()
         }
