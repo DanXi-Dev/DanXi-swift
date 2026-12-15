@@ -12,36 +12,35 @@ import VisionKit
 struct OTPImportView: View {
     let account: String
     let onBound: () -> Void
-    @State private var enrollment: OTPEnrollment?
+    @State private var challenge: (flow: OTPEnrollment, image: Data)?
     @State private var input = ""
     @State private var scanned = false
     @State private var scanning = false
-    @State private var captcha = ""
-    @State private var image: Data?
     @State private var busy = false
     @State private var error: String?
 
     var body: some View {
         Form {
-            Group {
-                keySection
-                if let image {
-                    Section {
-                        NativeImage(data: image).frame(maxHeight: 70)
-                        TextField(String(localized: "Image Code", bundle: .module), text: $captcha)
-                            .autocorrectionDisabled()
-                    }
-                }
-            }.disabled(busy)
-            if busy { ProgressView() }
-            if let error { Text(error).foregroundStyle(.red) }
+            keySection
         }
+        .disabled(busy || challenge != nil)
+        .accessibilityHidden(challenge != nil)
         .navigationTitle(String(localized: "Import Existing Key", bundle: .module))
         .navigationBarTitleDisplayMode(.inline)
-        .onChange(of: input) { _ in
-            image = nil
-            captcha = ""
-            enrollment = nil
+        .overlay {
+            if let challenge {
+                OTPImageCodePrompt(image: challenge.image) { answer in
+                    self.challenge = nil
+                    if let answer { save(flow: challenge.flow, answer: answer) }
+                }
+            }
+        }
+        .alert(String(localized: "Error", bundle: .module), isPresented: Binding(
+            get: { error != nil }, set: { if !$0 { error = nil } }
+        )) {
+            Button(String(localized: "OK", bundle: .module), role: .cancel) {}
+        } message: {
+            Text(error ?? "")
         }
         #if !targetEnvironment(macCatalyst)
         // Present from the form. Presenting from its section can dismiss the enclosing OTP sheet.
@@ -52,31 +51,33 @@ struct OTPImportView: View {
             }
         }
         #endif
-        .navigationBarBackButtonHidden(busy)
-        .interactiveDismissDisabled(busy)
+        .navigationBarBackButtonHidden(busy || challenge != nil)
+        .interactiveDismissDisabled(busy || challenge != nil)
         .toolbar {
             ToolbarItem(placement: .confirmationAction) {
-                Button(String(localized: "Save", bundle: .module), action: save).bold()
-                    .disabled(busy || input.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-                        || (image != nil && captcha.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty))
+                if busy {
+                    ProgressView()
+                } else {
+                    Button(String(localized: "Save", bundle: .module)) { save() }
+                        .bold()
+                        .disabled(challenge != nil || input.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                }
             }
         }
     }
 
-    private func save() {
+    private func save(flow: OTPEnrollment? = nil, answer: String = "") {
         guard !busy else { return }
         busy = true
-        error = nil
         Task { @MainActor in
             defer { busy = false }
             do {
-                let flow = try enrollment ?? OTPEnrollment(account: account)
-                enrollment = flow
-                let answer = captcha.trimmingCharacters(in: .whitespacesAndNewlines)
-                captcha = ""
-                image = nil
-                image = try await flow.importKey(input, imageCode: answer)
-                if image == nil { onBound() }
+                let enrollment = try flow ?? OTPEnrollment(account: account)
+                if let image = try await enrollment.importKey(input, imageCode: answer) {
+                    challenge = (enrollment, image)
+                } else {
+                    onBound()
+                }
             } catch {
                 self.error = verificationErrorMessage(error)
             }
@@ -133,6 +134,48 @@ struct OTPImportView: View {
         self.scanned = scanned
         error = nil
         input = value
+    }
+}
+
+private struct OTPImageCodePrompt: View {
+    let image: Data
+    let finish: (String?) -> Void
+    @State private var code = ""
+    @FocusState private var focused: Bool
+
+    private var answer: String { code.trimmingCharacters(in: .whitespacesAndNewlines) }
+
+    var body: some View {
+        ZStack {
+            Color.black.opacity(0.4).ignoresSafeArea()
+            VStack(spacing: 16) {
+                Text("Image Code", bundle: .module).font(.headline)
+                NativeImage(data: image).frame(height: 54)
+                TextField(String(localized: "Image Code", bundle: .module), text: $code)
+                    .textFieldStyle(.roundedBorder)
+                    .textInputAutocapitalization(.characters)
+                    .autocorrectionDisabled()
+                    .focused($focused)
+                    .onSubmit { if !answer.isEmpty { finish(answer) } }
+                HStack {
+                    Button(role: .cancel) { finish(nil) } label: {
+                        Text("Cancel", bundle: .module).frame(maxWidth: .infinity)
+                    }
+                    .buttonStyle(.bordered)
+                    Button { finish(answer) } label: {
+                        Text("Verify", bundle: .module).frame(maxWidth: .infinity)
+                    }
+                    .buttonStyle(.borderedProminent)
+                    .disabled(answer.isEmpty)
+                }
+            }
+            .padding(20)
+            .frame(maxWidth: 320)
+            .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 24))
+            .padding(.horizontal)
+            .accessibilityAddTraits(.isModal)
+            .onAppear { focused = true }
+        }
     }
 }
 
