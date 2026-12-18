@@ -71,7 +71,7 @@ public struct SecondaryAuthenticationView: View {
                                 .keyboardType(.asciiCapableNumberPad)
                                 #endif
                             if model.method == .otp, model.deviceKey != nil {
-                                Button(String(localized: "Use Code on This Device", bundle: .module)) { model.useDeviceCode = true }
+                                Button(String(localized: "Use Code on This Device", bundle: .module)) { codeFocused = false; model.useDeviceCode = true }
                                     .disabled(model.busy)
                             }
                         }
@@ -124,6 +124,11 @@ public struct SecondaryAuthenticationView: View {
                 }
             }
             .task(id: "\(model.challenge.id)-\(model.method.rawValue)-\(model.preparationID)") { await model.prepare() }
+            .onChange(of: model.method) { method in
+                guard method == .otp else { return }
+                model.reloadDeviceKey()
+                if model.useDeviceCode { codeFocused = false }
+            }
             .onDisappear { model.stopTasks() }
             .sheet(item: $model.puzzle, onDismiss: {
                 if model.puzzle == nil { model.error = nil }
@@ -234,12 +239,14 @@ struct PuzzleSheet: View {
     }
 
     func reloadDeviceKey(preservingSelection: Bool = false) {
-        let hadKey = deviceKey != nil
-        deviceKey = otpAccount.flatMap { try? OTPKeyStore.load(for: $0) }
-        if preservingSelection, hadKey == (deviceKey != nil) { return }
+        let previous = deviceKey?.base32Secret
+        deviceKey = try? OTPKeyStore.load(for: otpAccount ?? flow.username)
+        if preservingSelection, previous == deviceKey?.base32Secret { return }
         if deviceKey != nil, challenge.methods.contains(.otp) {
             useDeviceCode = true
             method = .otp
+        } else {
+            useDeviceCode = false
         }
     }
 
