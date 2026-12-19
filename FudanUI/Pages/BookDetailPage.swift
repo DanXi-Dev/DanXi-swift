@@ -60,7 +60,7 @@ struct BookDetailPage: View {
                     }
                 }
 
-                #if os(watchOS)
+                #if os(watchOS) || targetEnvironment(macCatalyst)
                 pinButton
                 #else
                 if #available(iOS 17.0, *) {

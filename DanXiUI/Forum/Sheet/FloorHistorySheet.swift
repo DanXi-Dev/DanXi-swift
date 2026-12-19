@@ -149,6 +149,15 @@ private struct PunishmentView: View {
 private struct HistorySheetItem: View {
     @EnvironmentObject private var model: HoleModel
     let history: FloorHistory
+    private let markdown: MarkdownContent
+    private let imageURLs: [URL]
+
+    init(history: FloorHistory) {
+        self.history = history
+        let content = preprocessFloorContent(content: history.content)
+        markdown = MarkdownContent(content)
+        imageURLs = parseFloorImageURLs(content: content)
+    }
     
     @State private var showAlert = false
     @State private var restoreReason = ""
@@ -163,7 +172,9 @@ private struct HistorySheetItem: View {
             
             // TODO: sensitive
             
-            CustomMarkdown(MarkdownContent(history.content))
+            CustomMarkdown(markdown)
+                .environment(\.supportImageBrowsing, true)
+                .environment(\.allImageURL, imageURLs)
                 .foregroundColor(.primary)
             
             HStack {
