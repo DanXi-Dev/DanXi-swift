@@ -12,7 +12,7 @@ public class Proxy {
         ProxySettings.shared.enableProxy && FudanKit.CredentialStore.shared.credential != nil
     }
     
-    private func validateResponse(_ response: URLResponse) -> Bool {
+    private static func validateResponse(_ response: URLResponse) -> Bool {
         /**
          WebVPN may occasionally return HTML instead of the expected payload; when this occurs, re-authenticate.
          This method can be modified to handle other cases where WebVPN returns unexpected responses.
@@ -80,19 +80,15 @@ public class Proxy {
             }
         }
         
-        // use proxy
-        
         let proxiedRequest = createProxiedRequest(request: request)
-        let (data, response) = try await FudanKit.Authenticator.shared.authenticateRequest(request: proxiedRequest, loginURL: URL(string: "https://webvpn.fudan.edu.cn/login?cas_login=true")!)
-        
-        // check if webvpn returns the correct data format
-        if validateResponse(response) {
-            return (data, response)
-        } else {
-            return try await FudanKit.Authenticator.shared.authenticateRequest(request: proxiedRequest, loginURL: URL(string: "https://webvpn.fudan.edu.cn/login?cas_login=true")!, forceRelogin: true)
+        guard WebVPNCookieStore.isWebVPNHost(proxiedRequest.url?.host) else {
+            return try await URLSession.defaultSession.data(for: request)
+        }
+        return try await WebVPNManager.shared.data(for: proxiedRequest) { response in
+            guard Self.validateResponse(response) else { throw WebVPNError(url: response.url) }
         }
     }
-    
+
     public func createProxiedURL(url: URL) -> URL {
         guard let host = url.host else {
             return url

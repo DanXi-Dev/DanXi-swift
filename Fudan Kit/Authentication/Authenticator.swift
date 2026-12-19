@@ -42,8 +42,8 @@ public actor Authenticator {
         if isLogged(host: host), let direct = try await directFetch(request: request) {
             return direct
         }
-        
-        _ = try await performAuthenticate(url: url)
+
+        try await performAuthenticate(url: url)
 
         if let retried = try await directFetch(request: request) {
             return retried
@@ -54,11 +54,11 @@ public actor Authenticator {
 
     public func authenticateRequest(request: URLRequest, loginURL: URL, forceRelogin: Bool = false) async throws -> (Data, URLResponse) {
         guard let host = request.url?.host else { throw LocatableError() }
-        
-        if (!isLogged(host: host) || forceRelogin)  {
-            _ = try await performAuthenticate(url: loginURL)
+
+        if !isLogged(host: host) || forceRelogin {
+            try await performAuthenticate(url: loginURL)
         }
-        
+
         if let retried = try await directFetch(request: request) {
             return retried
         }
@@ -82,6 +82,10 @@ public actor Authenticator {
         loginStatus.removeAll()
     }
 
+    func invalidateLogin(for host: String) {
+        loginStatus.removeValue(forKey: host)
+    }
+
     // MARK: - Internals
 
     private func isLogged(host: String) -> Bool {
@@ -102,32 +106,39 @@ public actor Authenticator {
     }
 
     private func withSerialTask<T>(operation: @escaping () async throws -> T) async throws -> T {
-        if let task = self.task { await task.value }
+        while let task = self.task { await task.value }
         let t = Task { try await operation() }
-        self.task = Task { _ = try? await t.value }
-        defer { self.task = nil }
+        self.task = Task {
+            _ = try? await t.value
+            self.task = nil
+        }
         return try await t.value
     }
 
     /// Perform the SSO login against the authorization center.
-    private func performAuthenticate(url: URL) async throws -> (Data, URLResponse) {
+    /// Services with a separate login URL can reuse a session and validate it before caching.
+    func performAuthenticate(
+        url: URL, autoReuse: Bool = false,
+        validate: @escaping @Sendable (URLResponse) throws -> Void = { _ in }
+    ) async throws {
         guard let host = url.host() else { throw LocatableError() }
+        if autoReuse, isLogged(host: host) { return }
         let session = session(for: url)
-        
-        let (data, response) = try await withSerialTask {
-            try await AuthenticationAPI.authenticate(url, session: session)
-        }
 
-        guard response.url?.host != Self.loginHost else {
-            throw CampusError.loginFailed
+        try await withSerialTask {
+            if autoReuse, self.isLogged(host: host) { return }
+            let (_, response) = try await AuthenticationAPI.authenticate(url, session: session)
+
+            guard response.url?.host != Self.loginHost else {
+                throw CampusError.loginFailed
+            }
+
+            try validate(response)
+            self.loginStatus[host] = Date()
         }
-        
-        self.loginStatus[host] = Date()
-        return (data, response)
     }
 
-    
-    private func directFetch(request: URLRequest) async throws -> (Data, URLResponse)? {
+    func directFetch(request: URLRequest) async throws -> (Data, URLResponse)? {
         let (data, response): (Data, URLResponse)
         if let url = request.url, let session = session(for: url) {
             (data, response) = try await session.data(for: request)

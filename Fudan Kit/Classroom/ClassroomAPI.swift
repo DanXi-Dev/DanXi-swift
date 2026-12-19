@@ -66,10 +66,8 @@ public enum ClassroomAPI {
     /// </table>
     /// ```
     public static func getClassrooms(for query: ClassroomQuery) async throws -> [Classroom] {
-        let data = try await Authenticator.shared.authenticate(
-            scheduleURL(for: query),
-            loginURL: URL(string: "https://webvpn.fudan.edu.cn/login?cas_login=true")!
-        )
+        let request = constructRequest(scheduleURL(for: query))
+        let (data, _) = try await WebVPNManager.shared.data(for: request)
 
         let document = try decodeHTMLDocument(data)
         // Some pages echo the actual schedule day as yyyy/M/d. Never cache a fallback day.
