@@ -41,11 +41,16 @@ public class CampusModel: ObservableObject {
         ]
     }
     
+    private static func resetSessions() async {
+        await WebVPNManager.shared.reset()
+        await Authenticator.shared.resetLoginStatus()
+    }
+
     public func login(username: String, password: String, challenge: AuthenticationAPI.CaptchaChallenge? = nil, verifyCode: String = "") async throws {
         loggedIn = false
 
         HTTPCookieStorage.shared.removeCookies(since: Date.distantPast)
-        await Authenticator.shared.resetLoginStatus()
+        await Self.resetSessions()
 
         do {
             let accepted: Bool
@@ -64,7 +69,7 @@ public class CampusModel: ObservableObject {
             CredentialStore.shared.credential = nil
             loggedIn = false
             HTTPCookieStorage.shared.removeCookies(since: Date.distantPast)
-            await Authenticator.shared.resetLoginStatus()
+            await Self.resetSessions()
             throw error
         }
     }
@@ -89,7 +94,7 @@ public class CampusModel: ObservableObject {
         let clearableStores = self.clearableStores
         // clear cache
         Task(priority: .background) {
-            await Authenticator.shared.resetLoginStatus()
+            await Self.resetSessions()
             for store in clearableStores {
                 try? await store.clearCache()
             }
