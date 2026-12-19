@@ -3,9 +3,35 @@ import Disk
 import DanXiKit
 import Combine
 
-enum SearchScope: Hashable {
-    case fuzzy
-    case accurate
+typealias SearchScope = FloorSearchQuery.Mode
+
+struct SearchDates {
+    enum Period {
+        case any, last7Days, last30Days, custom
+    }
+
+    static let calendar: Calendar = {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = FloorSearchQuery.timeZone
+        return calendar
+    }()
+
+    var field: FloorSearchQuery.TimeField = .created
+    var period: Period = .any
+    var start = calendar.startOfDay(for: .now)
+    var end = calendar.startOfDay(for: .now)
+
+    var range: ClosedRange<Date>? {
+        switch period {
+        case .any: return nil
+        case .custom: return start...max(start, end)
+        case .last7Days, .last30Days:
+            let today = Self.calendar.startOfDay(for: .now)
+            let offset = period == .last7Days ? -6 : -29
+            let first = Self.calendar.date(byAdding: .day, value: offset, to: today) ?? today
+            return first...today
+        }
+    }
 }
 
 @MainActor
@@ -27,6 +53,13 @@ class SearchModel: ObservableObject {
     @Published var history: [String]
     
     @Published var scope: SearchScope = .fuzzy
+    @Published var floorScope: FloorSearchQuery.Scope = .all
+    @Published var dates = SearchDates()
+
+    var query: FloorSearchQuery {
+        FloorSearchQuery(keyword: searchText, mode: scope, scope: floorScope,
+                         timeField: dates.field, dates: dates.range)
+    }
     
     init() {
         if let cachedHistory = try? Disk.retrieve("fduhole/search-history.json", from: .appGroup, as: [String].self) {
