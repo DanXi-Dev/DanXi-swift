@@ -158,7 +158,9 @@ public struct CampusHome: View {
                 } label: {
                     Text("Edit", bundle: .module)
                 }
+                #if !targetEnvironment(macCatalyst)
                 .popoverTip(editFeaturesTip)
+                #endif
             } else {
                 Button {
                     showSheet = true
