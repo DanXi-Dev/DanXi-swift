@@ -2058,6 +2058,16 @@
         }
       }
     },
+    "Select Date" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "选择日期"
+          }
+        }
+      }
+    },
     "Select Semester" : {
       "localizations" : {
         "en" : {
@@ -2338,6 +2348,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "需要在网页中接受条款与条件后方可使用复活码"
+          }
+        }
+      }
+    },
+    "Today" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "今天"
           }
         }
       }
