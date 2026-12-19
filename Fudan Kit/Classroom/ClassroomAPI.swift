@@ -68,7 +68,7 @@ public enum ClassroomAPI {
     public static func getClassrooms(for query: ClassroomQuery) async throws -> [Classroom] {
         let data = try await Authenticator.shared.authenticate(
             scheduleURL(for: query),
-            loginURL: URL(string: "https://webvpn.fudan.edu.cn/login?cas_login=true")!
+            loginURL: WebVPNCookieStore.loginURL
         )
 
         let document = try decodeHTMLDocument(data)
