@@ -4,26 +4,21 @@ import FudanKit
 
 struct ClassroomPage: View {
     @AppStorage("campus-building-selection") private var building: Building = .empty
-    var vpnLogged = false
-    @State private var searchText: String = ""
-    
+    @State private var searchText = ""
+    @State private var selectedDate = ClassroomDates.calendar.startOfDay(for: .now)
+
+    @Environment(\.scenePhase) private var scenePhase
+
     var body: some View {
         List {
-            Picker(String(localized: "Building", bundle: .module), selection: $building) {
-                if building == .empty {
-                    Text("Not Selected", bundle: .module).tag(Building.empty)
-                }
-                Text(verbatim: "第二教学楼").tag(Building.h2)
-                Text(verbatim: "第三教学楼").tag(Building.h3)
-                Text(verbatim: "第四教学楼").tag(Building.h4)
-                Text(verbatim: "第五教学楼").tag(Building.h5)
-                Text(verbatim: "第六教学楼").tag(Building.h6)
-                Text(verbatim: "光华楼西辅楼").tag(Building.hgx)
-                Text(verbatim: "光华楼东辅楼").tag(Building.hgd)
-                Text(verbatim: "新闻学院").tag(Building.hq)
-                Text(verbatim: "江湾校区").tag(Building.j)
-                Text(verbatim: "张江校区").tag(Building.z)
-                Text(verbatim: "枫林校区").tag(Building.f)
+            HStack(spacing: 12) {
+                buildingPicker
+                    #if os(watchOS)
+                    .labelsHidden()
+                    #else
+                    .pickerStyle(.menu)
+                    #endif
+                ScheduleDatePicker(selectedDate: $selectedDate)
             }
             #if targetEnvironment(macCatalyst)
             .listRowBackground(Color.clear)
@@ -44,10 +39,11 @@ struct ClassroomPage: View {
                 .listRowBackground(Color.clear)
                 #endif
             } else {
+                let query = ClassroomQuery(building: building, date: selectedDate)
                 AsyncContentView(style: .widget) {
-                    try await ClassroomStore.shared.getCachedClassroom(building: building)
+                    try await ClassroomStore.shared.getClassrooms(for: query)
                 } refreshAction: {
-                    try await ClassroomStore.shared.getRefreshedClassroom(building: building)
+                    try await ClassroomStore.shared.getClassrooms(for: query, refresh: true)
                 } content: { classrooms in
                     let filteredClassrooms = searchText.isEmpty ? classrooms : classrooms.filter({
                         $0.name.localizedCaseInsensitiveContains(searchText) || $0.schedules.contains(where: {
@@ -70,7 +66,7 @@ struct ClassroomPage: View {
                         Text("No Data", bundle: .module)
                     }
                 }
-                .id(building)
+                .id(query)
                 #if !os(watchOS)
                 .listRowSeparator(.hidden, edges: .bottom)
                 #endif
@@ -79,14 +75,162 @@ struct ClassroomPage: View {
                 #endif
             }
         }
+        .task(id: scenePhase) {
+            if scenePhase == .active {
+                selectedDate = ClassroomDates.validSelection(selectedDate)
+            }
+        }
         .searchable(text: $searchText)
         .fixSearchDismissal()
         #if !os(watchOS)
         .listStyle(.inset)
+        .toolbar {
+            if !ClassroomDates.calendar.isDateInToday(selectedDate) {
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button {
+                        selectedDate = ClassroomDates.calendar.startOfDay(for: .now)
+                    } label: {
+                        Text("Today", bundle: .module)
+                    }
+                }
+            }
+        }
         #endif
         .navigationTitle(String(localized: "Classroom Schedule", bundle: .module))
         .navigationBarTitleDisplayMode(.inline)
     }
+
+    private var buildingPicker: some View {
+        Picker(String(localized: "Building", bundle: .module), selection: $building) {
+            if building == .empty {
+                Text("Not Selected", bundle: .module).tag(Building.empty)
+            }
+            Text(verbatim: "第二教学楼").tag(Building.h2)
+            Text(verbatim: "第三教学楼").tag(Building.h3)
+            Text(verbatim: "第四教学楼").tag(Building.h4)
+            Text(verbatim: "第五教学楼").tag(Building.h5)
+            Text(verbatim: "第六教学楼").tag(Building.h6)
+            Text(verbatim: "光华楼西辅楼").tag(Building.hgx)
+            Text(verbatim: "光华楼东辅楼").tag(Building.hgd)
+            Text(verbatim: "新闻学院").tag(Building.hq)
+            Text(verbatim: "江湾校区").tag(Building.j)
+            Text(verbatim: "张江校区").tag(Building.z)
+            Text(verbatim: "枫林校区").tag(Building.f)
+        }
+    }
+}
+
+fileprivate struct ScheduleDatePicker: View {
+    @Binding var selectedDate: Date
+    private let calendar = ClassroomDates.calendar
+
+    @Environment(\.locale) private var locale
+    @State private var showingCalendar = false
+
+    var body: some View {
+        calendarButton
+            .fixedSize()
+            .accessibilityLabel(Text("Select Date", bundle: .module))
+            .accessibilityValue(Text(selectedDate, style: .date))
+            #if os(watchOS)
+            .sheet(isPresented: $showingCalendar) {
+                NavigationStack {
+                    VStack(spacing: 8) {
+                        datePicker(selection: $selectedDate).frame(maxHeight: .infinity)
+                        if !calendar.isDateInToday(selectedDate) {
+                            todayButton
+                        }
+                    }
+                    .navigationTitle(String(localized: "Select Date", bundle: .module))
+                }
+                .environment(\.calendar, calendar)
+                .environment(\.timeZone, calendar.timeZone)
+            }
+            #else
+            .popover(isPresented: $showingCalendar) {
+                calendarPopover
+            }
+            #endif
+            .environment(\.calendar, calendar)
+            .environment(\.timeZone, calendar.timeZone)
+    }
+
+    #if !os(watchOS)
+    @ViewBuilder
+    private var calendarPopover: some View {
+        let content = datePicker(selection: popoverDateSelection)
+            .datePickerStyle(.graphical)
+            .labelsHidden()
+            .frame(width: 320)
+            .fixedSize(horizontal: false, vertical: true)
+            .padding(8)
+            .environment(\.calendar, calendar)
+            .environment(\.timeZone, calendar.timeZone)
+
+        if #available(iOS 16.4, *) {
+            content.presentationCompactAdaptation(.popover)
+        } else {
+            content.presentationDetents([.medium])
+        }
+    }
+
+    private var popoverDateSelection: Binding<Date> {
+        Binding(
+            get: { selectedDate },
+            set: { newDate in
+                let normalized = calendar.startOfDay(for: newDate)
+                let changed = !calendar.isDate(normalized, inSameDayAs: selectedDate)
+                selectedDate = normalized
+                if changed {
+                    showingCalendar = false
+                }
+            }
+        )
+    }
+
+    private var dateLabelFormat: Date.FormatStyle {
+        Date.FormatStyle(locale: locale, calendar: calendar, timeZone: calendar.timeZone)
+            .month(.abbreviated)
+            .day()
+    }
+    #endif
+
+    @ViewBuilder
+    private var calendarButton: some View {
+        let button = Button {
+            showingCalendar = true
+        } label: {
+            HStack(spacing: 6) {
+                Image(systemName: "calendar")
+                #if !os(watchOS)
+                Text(selectedDate, format: dateLabelFormat)
+                    .lineLimit(1)
+                #endif
+            }
+        }
+
+        if #available(iOS 26, watchOS 26, macOS 26, *) {
+            button.buttonStyle(.glass)
+        } else {
+            button.buttonStyle(.bordered)
+        }
+    }
+
+    private func datePicker(selection: Binding<Date>) -> some View {
+        DatePicker(String(localized: "Date", bundle: .module), selection: selection,
+                   in: ClassroomDates.selectableDates(), displayedComponents: .date)
+    }
+
+    #if os(watchOS)
+    private var todayButton: some View {
+        Button {
+            selectedDate = calendar.startOfDay(for: .now)
+            showingCalendar = false
+        } label: {
+            Text("Today", bundle: .module)
+        }
+    }
+    #endif
 }
 
 fileprivate struct ClassroomHeader: View {
