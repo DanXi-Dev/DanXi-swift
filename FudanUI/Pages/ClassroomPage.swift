@@ -128,11 +128,11 @@ fileprivate struct ScheduleDatePicker: View {
     @State private var showingCalendar = false
 
     var body: some View {
-        #if os(watchOS)
         calendarButton
             .fixedSize()
             .accessibilityLabel(Text("Select Date", bundle: .module))
             .accessibilityValue(Text(selectedDate, style: .date))
+            #if os(watchOS)
             .sheet(isPresented: $showingCalendar) {
                 NavigationStack {
                     VStack(spacing: 8) {
@@ -146,19 +146,13 @@ fileprivate struct ScheduleDatePicker: View {
                 .environment(\.calendar, calendar)
                 .environment(\.timeZone, calendar.timeZone)
             }
-            .environment(\.calendar, calendar)
-            .environment(\.timeZone, calendar.timeZone)
-        #else
-        calendarButton
-            .fixedSize()
-            .accessibilityLabel(Text("Select Date", bundle: .module))
-            .accessibilityValue(Text(selectedDate, style: .date))
+            #else
             .popover(isPresented: $showingCalendar) {
                 calendarPopover
             }
+            #endif
             .environment(\.calendar, calendar)
             .environment(\.timeZone, calendar.timeZone)
-        #endif
     }
 
     #if !os(watchOS)
