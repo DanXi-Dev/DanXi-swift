@@ -124,6 +124,7 @@ fileprivate struct ScheduleDatePicker: View {
     @Binding var selectedDate: Date
     private let calendar = ClassroomDates.calendar
 
+    @Environment(\.locale) private var locale
     @State private var showingCalendar = false
 
     var body: some View {
@@ -135,33 +136,70 @@ fileprivate struct ScheduleDatePicker: View {
             .sheet(isPresented: $showingCalendar) {
                 NavigationStack {
                     VStack(spacing: 8) {
-                        datePicker.frame(maxHeight: .infinity)
+                        datePicker(selection: $selectedDate).frame(maxHeight: .infinity)
                         if !calendar.isDateInToday(selectedDate) {
                             todayButton
                         }
                     }
                     .navigationTitle(String(localized: "Select Date", bundle: .module))
                 }
+                .environment(\.calendar, calendar)
+                .environment(\.timeZone, calendar.timeZone)
             }
             .environment(\.calendar, calendar)
             .environment(\.timeZone, calendar.timeZone)
         #else
-        datePicker
-            .datePickerStyle(.compact)
-            .labelsHidden()
+        calendarButton
             .fixedSize()
-            .overlay {
-                // The native picker handles taps and accessibility beneath the calendar label.
-                calendarButton
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
-                    .background(.background)
-                    .allowsHitTesting(false)
-                    .accessibilityHidden(true)
+            .accessibilityLabel(Text("Select Date", bundle: .module))
+            .accessibilityValue(Text(selectedDate, style: .date))
+            .popover(isPresented: $showingCalendar) {
+                calendarPopover
             }
             .environment(\.calendar, calendar)
             .environment(\.timeZone, calendar.timeZone)
         #endif
     }
+
+    #if !os(watchOS)
+    @ViewBuilder
+    private var calendarPopover: some View {
+        let content = datePicker(selection: popoverDateSelection)
+            .datePickerStyle(.graphical)
+            .labelsHidden()
+            .frame(width: 320)
+            .fixedSize(horizontal: false, vertical: true)
+            .padding(8)
+            .environment(\.calendar, calendar)
+            .environment(\.timeZone, calendar.timeZone)
+
+        if #available(iOS 16.4, *) {
+            content.presentationCompactAdaptation(.popover)
+        } else {
+            content.presentationDetents([.medium])
+        }
+    }
+
+    private var popoverDateSelection: Binding<Date> {
+        Binding(
+            get: { selectedDate },
+            set: { newDate in
+                let normalized = calendar.startOfDay(for: newDate)
+                let changed = !calendar.isDate(normalized, inSameDayAs: selectedDate)
+                selectedDate = normalized
+                if changed {
+                    showingCalendar = false
+                }
+            }
+        )
+    }
+
+    private var dateLabelFormat: Date.FormatStyle {
+        Date.FormatStyle(locale: locale, calendar: calendar, timeZone: calendar.timeZone)
+            .month(.abbreviated)
+            .day()
+    }
+    #endif
 
     @ViewBuilder
     private var calendarButton: some View {
@@ -171,7 +209,7 @@ fileprivate struct ScheduleDatePicker: View {
             HStack(spacing: 6) {
                 Image(systemName: "calendar")
                 #if !os(watchOS)
-                Text(selectedDate, format: .dateTime.month(.abbreviated).day())
+                Text(selectedDate, format: dateLabelFormat)
                     .lineLimit(1)
                 #endif
             }
@@ -184,8 +222,8 @@ fileprivate struct ScheduleDatePicker: View {
         }
     }
 
-    private var datePicker: some View {
-        DatePicker(String(localized: "Date", bundle: .module), selection: $selectedDate,
+    private func datePicker(selection: Binding<Date>) -> some View {
+        DatePicker(String(localized: "Date", bundle: .module), selection: selection,
                    in: ClassroomDates.selectableDates(), displayedComponents: .date)
     }
 
