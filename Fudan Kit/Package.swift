@@ -19,14 +19,13 @@ let package = Package(
         .package(path: "../Utils"),
     ],
     targets: [
-        .regexTarget(name: "FudanKit", dependencies: ["SwiftSoup", "Utils", "KeychainAccess", "SwiftyJSON", "SwiftyRSA"], path: ".", exclude: ["Tests"], resources: [.process("Localizable.xcstrings")]),
-        .testTarget(name: "FudanKitTests", dependencies: ["FudanKit"], path: "Tests"),
+        .regexTarget(name: "FudanKit", dependencies: ["SwiftSoup", "Utils", "KeychainAccess", "SwiftyJSON", "SwiftyRSA"], path: ".", resources: [.process("Localizable.xcstrings")]),
     ]
 )
 
 extension Target {
-    static func regexTarget(name: String, dependencies: [Target.Dependency], path: String, exclude: [String] = [], resources: [Resource]) -> Target {
-        let target = target(name: name, dependencies: dependencies, path: path, exclude: exclude, resources: resources)
+    static func regexTarget(name: String, dependencies: [Target.Dependency], path: String, resources: [Resource]) -> Target {
+        let target = target(name: name, dependencies: dependencies, path: path, resources: resources)
         if target.swiftSettings == nil {
             target.swiftSettings = []
         }

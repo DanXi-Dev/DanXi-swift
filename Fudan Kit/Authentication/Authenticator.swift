@@ -14,11 +14,6 @@ public actor Authenticator {
     private var routeTask: Task<Int?, Error>?
     private var routeEpoch = 0
 
-    private let cookieStorage: HTTPCookieStorage
-    private let selectRoute: () async throws -> Bool
-    private let authenticateEndpoint: (URL, URLSession?) async throws -> (Data, URLResponse)
-    private let fetchData: (URLRequest, URLSession?) async throws -> (Data, URLResponse)
-
     /// Cache of last successful *business host* login time. Used as a soft TTL
     /// (2 hours) to avoid hitting the auth center on every request.
     private var loginStatus: [String: Date]
@@ -39,29 +34,6 @@ public actor Authenticator {
     private init() {
         self.loginStatus = [:]
         self.task = nil
-        self.cookieStorage = .shared
-        self.selectRoute = { try await WebVPNCookieStore.selectHealthyRoute() }
-        self.authenticateEndpoint = { try await AuthenticationAPI.authenticate($0, session: $1) }
-        self.fetchData = { request, session in
-            if let session {
-                return try await session.data(for: request)
-            }
-            return try await URLSession.campusSession.data(for: request)
-        }
-    }
-
-    init(
-        cookieStorage: HTTPCookieStorage = .shared,
-        selectRoute: @escaping () async throws -> Bool,
-        authenticateEndpoint: @escaping (URL, URLSession?) async throws -> (Data, URLResponse),
-        fetchData: @escaping (URLRequest, URLSession?) async throws -> (Data, URLResponse)
-    ) {
-        self.loginStatus = [:]
-        self.task = nil
-        self.cookieStorage = cookieStorage
-        self.selectRoute = selectRoute
-        self.authenticateEndpoint = authenticateEndpoint
-        self.fetchData = fetchData
     }
 
     // MARK: - Public API
@@ -118,7 +90,7 @@ public actor Authenticator {
             active.cancel()
             _ = try? await active.value
         }
-        WebVPNCookieStore.dropRouteCookies(from: cookieStorage)
+        WebVPNCookieStore.dropRouteCookies()
     }
 
     // MARK: - Internals
@@ -160,23 +132,24 @@ public actor Authenticator {
             }
         }
 
-        if WebVPNCookieStore.hasRouteCookie(in: cookieStorage) {
+        if WebVPNCookieStore.hasRouteCookie() {
             if !force || (seenEpoch != nil && seenEpoch != routeEpoch) {
                 return routeEpoch
             }
         }
 
+        // A forced rotation must not probe the node that just failed.
+        if force { WebVPNCookieStore.dropRouteCookies() }
         let startEpoch = routeEpoch
-        let probe = self.selectRoute
         let t = Task<Int?, Error> {
             defer { self.routeTask = nil }
-            let ok = try await probe()
+            let ok = try await WebVPNCookieStore.selectHealthyRoute()
             try Task.checkCancellation()
             guard self.routeEpoch == startEpoch else {
-                WebVPNCookieStore.dropRouteCookies(from: self.cookieStorage)
+                WebVPNCookieStore.dropRouteCookies()
                 return nil
             }
-            guard ok, WebVPNCookieStore.hasRouteCookie(in: self.cookieStorage) else {
+            guard ok, WebVPNCookieStore.hasRouteCookie() else {
                 self.loginStatus.removeValue(forKey: WebVPNCookieStore.domain)
                 return nil
             }
@@ -206,13 +179,13 @@ public actor Authenticator {
         let (data, response): (Data, URLResponse)
         do {
             (data, response) = try await withSerialTask {
-                try await self.authenticateEndpoint(url, session)
+                try await AuthenticationAPI.authenticate(url, session: session)
             }
         } catch where isWebVPN && WebVPNCookieStore.isTransientError(error) {
             guard let rotated = try await ensureHealthyRoute(from: usedEpoch, force: true) else { throw error }
             usedEpoch = rotated
             (data, response) = try await withSerialTask {
-                try await self.authenticateEndpoint(url, session)
+                try await AuthenticationAPI.authenticate(url, session: session)
             }
         }
 
@@ -274,9 +247,9 @@ public actor Authenticator {
     private func directFetch(request: URLRequest) async throws -> (Data, URLResponse)? {
         let (data, response): (Data, URLResponse)
         if let url = request.url, let session = session(for: url) {
-            (data, response) = try await fetchData(request, session)
+            (data, response) = try await session.data(for: request)
         } else {
-            (data, response) = try await fetchData(request, nil)
+            (data, response) = try await URLSession.campusSession.data(for: request)
         }
 
         if response.url?.host != Self.loginHost {
