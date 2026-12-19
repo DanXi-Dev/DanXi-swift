@@ -106,10 +106,12 @@ public actor Authenticator {
     }
 
     private func withSerialTask<T>(operation: @escaping () async throws -> T) async throws -> T {
-        if let task = self.task { await task.value }
+        while let task = self.task { await task.value }
         let t = Task { try await operation() }
-        self.task = Task { _ = try? await t.value }
-        defer { self.task = nil }
+        self.task = Task {
+            _ = try? await t.value
+            self.task = nil
+        }
         return try await t.value
     }
 
@@ -117,22 +119,23 @@ public actor Authenticator {
     /// Services with a separate login URL can reuse a session and validate it before caching.
     func performAuthenticate(
         url: URL, autoReuse: Bool = false,
-        validate: @Sendable (URLResponse) throws -> Void = { _ in }
+        validate: @escaping @Sendable (URLResponse) throws -> Void = { _ in }
     ) async throws {
         guard let host = url.host() else { throw LocatableError() }
         if autoReuse, isLogged(host: host) { return }
         let session = session(for: url)
 
-        let (_, response) = try await withSerialTask {
-            try await AuthenticationAPI.authenticate(url, session: session)
-        }
+        try await withSerialTask {
+            if autoReuse, self.isLogged(host: host) { return }
+            let (_, response) = try await AuthenticationAPI.authenticate(url, session: session)
 
-        guard response.url?.host != Self.loginHost else {
-            throw CampusError.loginFailed
-        }
+            guard response.url?.host != Self.loginHost else {
+                throw CampusError.loginFailed
+            }
 
-        try validate(response)
-        self.loginStatus[host] = Date()
+            try validate(response)
+            self.loginStatus[host] = Date()
+        }
     }
 
     func directFetch(request: URLRequest) async throws -> (Data, URLResponse)? {

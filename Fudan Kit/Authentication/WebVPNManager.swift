@@ -7,18 +7,22 @@ public actor WebVPNManager {
     private let auth = Authenticator.shared
     private var routeTask: Task<Int, Error>?
     private var routeEpoch = 0
-    private var sessionEpoch = 0
 
     private init() {}
 
     func reset() async {
-        sessionEpoch += 1
         routeEpoch += 1
-        if let active = routeTask {
+        let resetEpoch = routeEpoch
+        let active = routeTask
+        routeTask = nil
+        WebVPNCookieStore.dropRouteCookies()
+        if let active {
             active.cancel()
             _ = await active.result
         }
-        WebVPNCookieStore.dropRouteCookies()
+        if routeEpoch == resetEpoch, routeTask == nil {
+            WebVPNCookieStore.dropRouteCookies()
+        }
     }
 
     /// The caller decides what constitutes an unexpected payload. Classroom schedules,
@@ -27,42 +31,42 @@ public actor WebVPNManager {
         for request: URLRequest,
         validate: @Sendable (URLResponse) throws -> Void = { _ in }
     ) async throws -> (Data, URLResponse) {
-        let session = sessionEpoch
-        let method = (request.httpMethod ?? "GET").uppercased()
-        let replayable = ["GET", "HEAD", "OPTIONS"].contains(method)
+        let replayable = ["GET", "HEAD", "OPTIONS"].contains((request.httpMethod ?? "GET").uppercased())
+        var didRelogin = false
+        var didRotate = false
 
-        // All recovery paths share one replay budget, even if the failure changes.
-        for attempt in 0...1 {
-            let canReplay = replayable && attempt == 0
-            try checkSession(session)
+        while true {
             let epoch = try await prepareSession()
-            try checkSession(session)
 
             let result: (Data, URLResponse)?
             do {
                 result = try await auth.directFetch(request: request)
             } catch where WebVPNCookieStore.isTransientError(error) {
-                try checkSession(session)
-                let rotated = try? await ensureRoute(replacing: epoch)
-                try checkSession(session)
-                guard canReplay, rotated != nil else { throw error }
-                continue
-            }
-
-            try checkSession(session)
-            guard let (data, response) = result else {
-                // Redirected to UIS. A missing session alone doesn't imply a bad route.
-                await auth.invalidateLogin(for: WebVPNCookieStore.domain)
-                guard canReplay else { throw CampusError.loginFailed }
-                continue
-            }
-
-            if let http = response as? HTTPURLResponse, (500..<600).contains(http.statusCode) {
-                let rotated = try? await ensureRoute(replacing: epoch)
-                try checkSession(session)
-                if canReplay, rotated != nil {
-                    continue
+                guard replayable, !didRotate else {
+                    WebVPNCookieStore.dropRouteCookies()
+                    throw error
                 }
+                didRotate = true
+                guard (try? await ensureRoute(replacing: epoch)) != nil else { throw error }
+                continue
+            }
+
+            guard let (data, response) = result, !Self.isLoginPage(response) else {
+                // Intercepted before reaching the backend; re-authenticating and replaying is safe.
+                await auth.invalidateLogin(for: WebVPNCookieStore.domain)
+                guard !didRelogin else { throw CampusError.loginFailed }
+                didRelogin = true
+                continue
+            }
+
+            if Self.isGatewayFailure(response) {
+                guard replayable, !didRotate else {
+                    WebVPNCookieStore.dropRouteCookies()
+                    try validate(response)
+                    return (data, response)
+                }
+                didRotate = true
+                if (try? await ensureRoute(replacing: epoch)) != nil { continue }
                 try validate(response)
                 return (data, response)
             }
@@ -72,76 +76,69 @@ public actor WebVPNManager {
                 return (data, response)
             } catch {
                 await auth.invalidateLogin(for: WebVPNCookieStore.domain)
-                try checkSession(session)
-                guard canReplay else { throw error }
-                _ = try await ensureRoute(replacing: epoch)
+                guard replayable, !didRelogin else { throw error }
+                didRelogin = true
             }
         }
-        throw CampusError.loginFailed
-    }
-
-    private func checkSession(_ session: Int) throws {
-        try Task.checkCancellation()
-        guard session == sessionEpoch else { throw CancellationError() }
     }
 
     private enum LoginError: Error { case serverFailure }
 
-    /// Login can recover before even a non-replayable business request has been sent.
     private func prepareSession() async throws -> Int {
-        let session = sessionEpoch
         var epoch = try await ensureRoute()
-        for attempt in 0...1 {
-            try checkSession(session)
+        var didRotate = false
+        while true {
             do {
                 try await auth.performAuthenticate(url: WebVPNCookieStore.loginURL, autoReuse: true) { response in
                     guard let http = response as? HTTPURLResponse else { throw CampusError.loginFailed }
                     if (500..<600).contains(http.statusCode) { throw LoginError.serverFailure }
-                    guard (200..<400).contains(http.statusCode) else { throw CampusError.loginFailed }
+                    guard (200..<400).contains(http.statusCode), !Self.isLoginPage(response) else {
+                        throw CampusError.loginFailed
+                    }
                 }
-                guard epoch == routeEpoch, routeTask == nil else {
-                    await auth.invalidateLogin(for: WebVPNCookieStore.domain)
-                    throw CampusError.loginFailed
-                }
-                return epoch
-            } catch LoginError.serverFailure {
-                try checkSession(session)
-                _ = try? await ensureRoute(replacing: epoch)
-                throw CampusError.loginFailed
-            } catch where attempt == 0 && WebVPNCookieStore.isTransientError(error) {
-                try checkSession(session)
+                return try await ensureRoute()
+            } catch where !didRotate && (error is LoginError || WebVPNCookieStore.isTransientError(error)) {
+                didRotate = true
                 epoch = try await ensureRoute(replacing: epoch)
+            } catch is LoginError {
+                throw CampusError.loginFailed
             }
         }
-        throw CampusError.loginFailed
     }
 
-    /// Only the first failure from a given route should trigger a new probe.
     private func ensureRoute(replacing failedEpoch: Int? = nil) async throws -> Int {
-        try Task.checkCancellation()
         if let active = routeTask {
-            let epoch = try await active.value
-            try Task.checkCancellation()
-            return epoch
+            return try await active.value
         }
         if WebVPNCookieStore.hasRouteCookie(), failedEpoch != routeEpoch {
             return routeEpoch
         }
 
-        if failedEpoch != nil { WebVPNCookieStore.dropRouteCookies() }
+        let startEpoch = routeEpoch
         let probe = Task {
-            defer { routeTask = nil }
+            defer { if routeEpoch == startEpoch { routeTask = nil } }
             guard try await WebVPNCookieStore.selectHealthyRoute() else {
                 await auth.invalidateLogin(for: WebVPNCookieStore.domain)
                 throw URLError(.timedOut)
             }
-            try Task.checkCancellation()
+            if failedEpoch != nil {
+                await auth.invalidateLogin(for: WebVPNCookieStore.domain)
+            }
+            guard routeEpoch == startEpoch else { throw CancellationError() }
             routeEpoch += 1
+            routeTask = nil
             return routeEpoch
         }
         routeTask = probe
-        let epoch = try await probe.value
-        try Task.checkCancellation()
-        return epoch
+        return try await probe.value
+    }
+
+    private static func isLoginPage(_ response: URLResponse) -> Bool {
+        response.url.map { WebVPNCookieStore.isWebVPNHost($0.host) && $0.path.hasPrefix("/login") } ?? false
+    }
+
+    private static func isGatewayFailure(_ response: URLResponse) -> Bool {
+        guard let http = response as? HTTPURLResponse, (502...504).contains(http.statusCode) else { return false }
+        return response.mimeType?.contains("json") != true
     }
 }

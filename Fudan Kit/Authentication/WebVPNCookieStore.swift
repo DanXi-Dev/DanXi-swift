@@ -1,13 +1,11 @@
 import Foundation
 
-/// Preserves WebVPN session cookies across app launches and manages route node health.
+/// Preserves WebVPN session cookies across app launches and selects healthy route nodes.
 public enum WebVPNCookieStore {
-    public static let domain = "webvpn.fudan.edu.cn"
-    public static let loginURL = URL(string: "https://webvpn.fudan.edu.cn/login?cas_login=true")!
+    static let domain = "webvpn.fudan.edu.cn"
+    static let loginURL = URL(string: "https://webvpn.fudan.edu.cn/login?cas_login=true")!
     private static let routeCookieName = "route"
     private static let storageKey = "webvpn-cookies"
-    private static let routeHintKey = "webvpn-route-hint"
-    private static let routeHintLifetime: TimeInterval = 5 * 60
 
     public static func isWebVPNHost(_ host: String?) -> Bool {
         host?.lowercased() == domain
@@ -15,7 +13,6 @@ public enum WebVPNCookieStore {
 
     public static func save() {
         let cookies = (HTTPCookieStorage.shared.cookies ?? [])
-            // Exclude transient load-balancer route cookies so stale or unhealthy nodes are not pinned across launches.
             .filter { isWebVPNCookie($0) && $0.name != routeCookieName }
             .map(PersistedCookie.init)
 
@@ -25,8 +22,7 @@ public enum WebVPNCookieStore {
     }
 
     public static func restore() {
-        // Even a system-persisted route must pass a fresh probe before use.
-        removeLiveRoute(from: .shared)
+        dropRouteCookies()
         guard let data = UserDefaults.standard.data(forKey: storageKey),
               let cookies = try? JSONDecoder().decode([PersistedCookie].self, from: data) else {
             return
@@ -42,80 +38,33 @@ public enum WebVPNCookieStore {
         dropRouteCookies()
     }
 
-    public static func hasRouteCookie(in storage: HTTPCookieStorage = .shared) -> Bool {
-        (storage.cookies ?? []).contains {
-            isWebVPNCookie($0)
-                && $0.name == routeCookieName
-                && !$0.value.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+    static func hasRouteCookie() -> Bool {
+        (HTTPCookieStorage.shared.cookies ?? []).contains {
+            isWebVPNCookie($0) && $0.name == routeCookieName && !$0.value.isEmpty
         }
     }
 
-    public static func dropRouteCookies(from storage: HTTPCookieStorage = .shared) {
-        if storage === HTTPCookieStorage.shared {
-            UserDefaults.standard.removeObject(forKey: routeHintKey)
-        }
-        removeLiveRoute(from: storage)
-    }
-
-    private static func removeLiveRoute(from storage: HTTPCookieStorage) {
-        for cookie in storage.cookies ?? [] where isWebVPNCookie(cookie) && cookie.name == routeCookieName {
-            storage.deleteCookie(cookie)
+    static func dropRouteCookies() {
+        for cookie in HTTPCookieStorage.shared.cookies ?? []
+        where isWebVPNCookie(cookie) && cookie.name == routeCookieName {
+            HTTPCookieStorage.shared.deleteCookie(cookie)
         }
     }
 
-    /// The hint is never restored into the live session until the login endpoint validates it.
-    private struct RouteHint: Codable {
-        let route: PersistedCookie
-        let verifiedAt: Date
-
-        func cookie(at now: Date) -> HTTPCookie? {
-            guard (0..<routeHintLifetime).contains(now.timeIntervalSince(verifiedAt)),
-                  route.expiresDate.map({ $0 > now }) ?? true,
-                  let cookie = route.cookie, isWebVPNCookie(cookie), cookie.name == routeCookieName,
-                  cookie.path == "/", !cookie.value.isEmpty else { return nil }
-            return cookie
-        }
-    }
-
-    /// Tries a recent route once, then asks the load balancer for fresh routes.
-    /// Both the attempt count and the overall deadline include the hint probe.
-    @discardableResult
-    public static func selectHealthyRoute(
-        attempts: Int = 8,
-        probeTimeout: TimeInterval = 1.5,
-        maxDuration: TimeInterval = 8.0,
-        storage: HTTPCookieStorage = .shared
-    ) async throws -> Bool {
-        try Task.checkCancellation()
-        guard attempts > 0, probeTimeout > 0, maxDuration > 0 else { return false }
-        // Leave time for URLSession cancellation and task group cleanup.
-        let budget = maxDuration - min(0.05, maxDuration * 0.05)
-        let deadline = ContinuousClock.now.advanced(by: .seconds(budget))
-        let defaults = storage === HTTPCookieStorage.shared ? UserDefaults.standard : nil
-        let hint = defaults?.data(forKey: routeHintKey).flatMap {
-            try? JSONDecoder().decode(RouteHint.self, from: $0)
-        }?.cookie(at: Date())
-        dropRouteCookies(from: storage)
-
+    static func selectHealthyRoute() async throws -> Bool {
+        dropRouteCookies()
+        let deadline = ContinuousClock.now.advanced(by: .seconds(8))
         let winner = try await withThrowingTaskGroup(of: HTTPCookie?.self) { group in
             group.addTask {
-                try await Task.sleep(until: deadline, tolerance: .zero, clock: .continuous)
+                try await Task.sleep(until: deadline, clock: .continuous)
                 return nil
             }
             group.addTask {
-                let timeouts = [0.35, 0.35, 0.6, 0.8, 1.2, 1.5]
-                for attempt in 0..<attempts {
+                for timeout in [0.6, 0.8, 1.0, 1.2, 1.5, 1.5, 1.5] {
                     try Task.checkCancellation()
-                    guard ContinuousClock.now < deadline else { break }
-                    let index = max(0, attempt - (hint == nil ? 0 : 1))
-                    let timeout = min(probeTimeout, timeouts[min(index, timeouts.count - 1)])
                     do {
-                        if let route = try await probeRoute(hint: attempt == 0 ? hint : nil, timeout: timeout) {
-                            return route
-                        }
-                    } catch where isTransientError(error) {
-                        continue
-                    }
+                        if let route = try await probeRoute(timeout: timeout) { return route }
+                    } catch where isTransientError(error) {}
                 }
                 return nil
             }
@@ -123,21 +72,14 @@ public enum WebVPNCookieStore {
             return try await group.next() ?? nil
         }
 
-        try Task.checkCancellation()
-        guard let winner, ContinuousClock.now < deadline else { return false }
-        storage.setCookie(winner)
-        if let defaults,
-           let data = try? JSONEncoder().encode(RouteHint(route: PersistedCookie(winner), verifiedAt: Date())) {
-            defaults.set(data, forKey: routeHintKey)
-        }
+        guard let winner else { return false }
+        HTTPCookieStorage.shared.setCookie(winner)
         return true
     }
 
-    /// Isolate each attempt so late responses cannot overwrite the selected route or session cookies.
-    private static func probeRoute(hint: HTTPCookie?, timeout: TimeInterval) async throws -> HTTPCookie? {
+    /// Isolate each probe so timed-out responses cannot overwrite live cookies.
+    private static func probeRoute(timeout: TimeInterval) async throws -> HTTPCookie? {
         let config = URLSessionConfiguration.ephemeral
-        guard let cookies = config.httpCookieStorage else { return nil }
-        if let hint { cookies.setCookie(hint) }
         config.timeoutIntervalForRequest = timeout
         config.timeoutIntervalForResource = timeout
         config.urlCache = nil
@@ -147,18 +89,12 @@ public enum WebVPNCookieStore {
         var request = constructRequest(loginURL)
         request.cachePolicy = .reloadIgnoringLocalAndRemoteCacheData
         let (_, response) = try await session.data(for: request)
-        guard let http = response as? HTTPURLResponse, (200..<400).contains(http.statusCode),
-              let route = cookies.cookies(for: loginURL)?.first(where: {
-                  isWebVPNCookie($0) && $0.name == routeCookieName && !$0.value.isEmpty
-              }) else { return nil }
-
-        // An existing cookie alone is not evidence that the cached backend responded correctly.
-        if let hint {
-            guard route.value == hint.value, http.statusCode == 302,
-                  let location = http.value(forHTTPHeaderField: "Location"),
-                  URL(string: location)?.host == "id.fudan.edu.cn" else { return nil }
+        guard let http = response as? HTTPURLResponse, http.statusCode == 302,
+              let location = http.value(forHTTPHeaderField: "Location"),
+              URL(string: location)?.host?.lowercased() == "id.fudan.edu.cn" else { return nil }
+        return session.configuration.httpCookieStorage?.cookies(for: loginURL)?.first {
+            isWebVPNCookie($0) && $0.name == routeCookieName && !$0.value.isEmpty
         }
-        return route
     }
 
     static func isTransientError(_ error: Error) -> Bool {
@@ -173,13 +109,8 @@ public enum WebVPNCookieStore {
 }
 
 private final class NoRedirectDelegate: NSObject, URLSessionTaskDelegate, @unchecked Sendable {
-    func urlSession(
-        _ session: URLSession,
-        task: URLSessionTask,
-        willPerformHTTPRedirection response: HTTPURLResponse,
-        newRequest request: URLRequest,
-        completionHandler: @escaping (URLRequest?) -> Void
-    ) {
+    func urlSession(_ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse,
+                    newRequest request: URLRequest, completionHandler: @escaping (URLRequest?) -> Void) {
         completionHandler(nil)
     }
 }
