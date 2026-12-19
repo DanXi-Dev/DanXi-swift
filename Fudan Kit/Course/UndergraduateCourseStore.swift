@@ -1,11 +1,10 @@
 import Foundation
 #if !os(watchOS)
 import Disk
-#else
-import Utils
 #endif
+import Utils
 
-public actor UndergraduateCourseStore {
+public actor UndergraduateCourseStore: ClearableStorage {
     public static let shared = UndergraduateCourseStore()
     
     private var currentSemesterId: Int? = nil
@@ -17,7 +16,7 @@ public actor UndergraduateCourseStore {
     /// Initialize information from local cache
     init() {
         if let semesters = try? Disk.retrieve("fdutools/undergrad-semesters.json", from: .appGroup, as: [Semester].self) {
-            self.semesters = semesters
+            self.semesters = Self.reconcileSemesters(semesters, previousSemesters: [])
         } else {
             self.semesters = []
         }
@@ -33,22 +32,20 @@ public actor UndergraduateCourseStore {
     
     public func getCachedSemesters() async throws -> [Semester] {
         if !semesters.isEmpty {
-            return self.semesters
+            let resolved = Self.reconcileSemesters(self.semesters, previousSemesters: self.semesters)
+            self.semesters = resolved
+            return resolved
         }
         
-        let (semesters, currentSemester) = try await getRefreshedSemesters()
-        
-        if let currentSemester = currentSemester,
-           let courses = courseMap[currentSemester] {
-            try updateCourseModel(with: currentSemester, courses: courses)
-        }
-        
+        let (semesters, _) = try await getRefreshedSemesters()
         return semesters
     }
     
     public func getCurrentSemester() async throws -> Semester? {
         if let currentSemesterId = currentSemesterId {
-            return self.semesters.filter({ $0.semesterId == currentSemesterId }).first
+            let resolved = Self.reconcileSemesters(self.semesters, previousSemesters: self.semesters)
+            self.semesters = resolved
+            return resolved.first(where: { $0.semesterId == currentSemesterId })
         }
         
         let (_, currentSemester) = try await getRefreshedSemesters()
@@ -56,17 +53,23 @@ public actor UndergraduateCourseStore {
     }
     
     public func getRefreshedSemesters() async throws -> ([Semester], Semester?) {
-        let (semesters, currentSemesterId) = try await UndergraduateCourseAPI.getSemesters()
-        let currentSemester = semesters.filter({ $0.semesterId == currentSemesterId }).first
-        self.semesters = semesters
-        try Disk.save(semesters, to: .appGroup, as: "fdutools/undergrad-semesters.json")
+        let (fetchedSemesters, fetchedCurrentSemesterId) = try await UndergraduateCourseAPI.getSemesters()
+        let resolvedSemesters = Self.reconcileSemesters(fetchedSemesters, previousSemesters: self.semesters)
+        let currentSemester = resolvedSemesters.first(where: { $0.semesterId == fetchedCurrentSemesterId })
+        self.currentSemesterId = fetchedCurrentSemesterId
+        self.semesters = resolvedSemesters
+        try Disk.save(resolvedSemesters, to: .appGroup, as: "fdutools/undergrad-semesters.json")
         
-        if let currentSemester = currentSemester,
-           let courses = courseMap[currentSemester] {
-            try updateCourseModel(with: currentSemester, courses: courses)
+        return (resolvedSemesters, currentSemester)
+    }
+
+    public func updateSemesterStartDate(_ startDate: Date, for semesterId: Int) {
+        let normalizedDate = Calendar.current.startOfDay(for: startDate)
+        guard let idx = semesters.firstIndex(where: { $0.semesterId == semesterId }) else {
+            return
         }
-        
-        return (semesters, currentSemester)
+        semesters[idx].startDate = normalizedDate
+        try? Disk.save(semesters, to: .appGroup, as: "fdutools/undergrad-semesters.json")
     }
     
     // MARK: Courses
@@ -84,23 +87,42 @@ public actor UndergraduateCourseStore {
         self.courseMap[semester] = courses
         try Disk.save(self.courseMap, to: .appGroup, as: "fdutools/undergrad-course-map.json")
         
-        if semester.semesterId == currentSemesterId {
-            try updateCourseModel(with: semester, courses: courses)
-        }
-        
         return courses
     }
-    
-    // MARK: Update
-    
-    private func updateCourseModel(with semester: Semester, courses: [Course]) throws {
-        _ = computeWeekOffset(from: semester.startDate, courses: courses)
-        let cache = CourseModelCache(
-            studentType: .undergrad,
-            courses: courses,
-            semester: semester,
-            semesters: self.semesters
+
+    public func clearCache() async throws {
+        currentSemesterId = nil
+        ids = nil
+        semesters = []
+        courseMap = [:]
+        try? Disk.remove("fdutools/undergrad-semesters.json", from: .appGroup)
+        try? Disk.remove("fdutools/undergrad-course-map.json", from: .appGroup)
+    }
+
+    static func reconcileSemesters(
+        _ incoming: [Semester],
+        previousSemesters: [Semester],
+        startDateStore: SemesterStartDateStore = .shared,
+        configStartDates: [Int: Date] = ConfigurationCenter.configuration.semesterStartDate
+    ) -> [Semester] {
+        let previousStartDates = Dictionary(
+            previousSemesters.compactMap { semester -> (Int, Date)? in
+                guard let startDate = semester.startDate else { return nil }
+                return (semester.semesterId, startDate)
+            },
+            uniquingKeysWith: { first, _ in first }
         )
-        try Disk.save(cache, to: .appGroup, as: "fdutools/course-model.json")
+
+        return incoming.map { semester in
+            var updated = semester
+            updated.startDate = startDateStore.resolveStartDate(
+                for: .undergrad,
+                semesterId: semester.semesterId,
+                serverStartDate: semester.startDate,
+                cachedStartDate: previousStartDates[semester.semesterId],
+                configStartDate: configStartDates[semester.semesterId]
+            )
+            return updated
+        }
     }
 }

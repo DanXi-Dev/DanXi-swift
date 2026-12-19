@@ -46,19 +46,18 @@ public class CourseModel: ObservableObject {
             return CourseModel(cache: cache, week: 1)
         }
         
-        guard let cache = try? Disk.retrieve("fdutools/course-model.json", from: .appGroup, as: CourseModelCache.self) else {
+        guard let cache = CourseModelCacheStore.shared.load() else {
             return nil
         }
         
         guard cache.studentType == studentType else {
-            Task(priority: .background) {
-                try Disk.remove("fdutools/course-model.json", from: .appGroup)
-            }
+            CourseModelCacheStore.shared.remove()
             return nil
         }
-        
-        let week = computeWeekOffset(from: cache.semester.startDate, courses: cache.courses)
-        return CourseModel(cache: cache, week: week)
+
+        let reconciledCache = reconcileCache(cache)
+        let week = computeWeekOffset(from: reconciledCache.semester.startDate, courses: reconciledCache.courses)
+        return CourseModel(cache: reconciledCache, week: week)
     }
     
     public func getConflictingCourses() -> [Course]? {
@@ -152,9 +151,24 @@ public class CourseModel: ObservableObject {
         guard studentType == .undergrad else {
             return
         }
+        if let resolved = semesters.first(where: { $0 == semester }), semester.startDate == nil {
+            semester.startDate = resolved.startDate
+        }
+        semester.startDate = SemesterStartDateStore.shared.resolveStartDate(
+            for: .undergrad,
+            semesterId: semester.semesterId,
+            serverStartDate: nil,
+            cachedStartDate: semester.startDate,
+            configStartDate: ConfigurationCenter.configuration.semesterStartDate[semester.semesterId]
+        )
+        if let idx = semesters.firstIndex(of: semester), semesters[idx].startDate == nil, let startDate = semester.startDate {
+            semesters[idx].startDate = startDate
+        }
+
         courses = []
         do {
             courses = try await UndergraduateCourseStore.shared.getCachedCourses(semester: semester)
+            week = computeWeekOffset(from: semester.startDate, courses: courses)
             refreshCache()
         } catch {
             networkError = error
@@ -169,18 +183,35 @@ public class CourseModel: ObservableObject {
         guard studentType == .undergrad else {
             return
         }
+        let previousSemester = semester
+        let previousSemesters = semesters
         do {
-            courses = try await UndergraduateCourseStore.shared.getRefreshedCourses(semester: semester)
-            let (semesters, currentSemester) = try await UndergraduateCourseStore.shared.getRefreshedSemesters()
-            guard !semesters.isEmpty else {
+            let refreshedCourses = try await UndergraduateCourseStore.shared.getRefreshedCourses(semester: semester)
+            let (fetchedSemesters, currentSemester) = try await UndergraduateCourseStore.shared.getRefreshedSemesters()
+            guard !fetchedSemesters.isEmpty else {
                 let description = String(localized: "Semester list is empty", bundle: .module)
                 throw LocatableError(description)
             }
-            self.semesters = semesters
-            if !self.semesters.contains(semester) {
-                semester = currentSemester ?? semesters.last! // force unwrap is safe as semesters is checked not empty
+
+            let mergedSemesters = Self.mergeUndergraduateSemesters(
+                fetched: fetchedSemesters,
+                previousSemesters: previousSemesters,
+                previousSelectedSemester: previousSemester
+            )
+            let updatedSemester: Semester
+            if let matched = mergedSemesters.first(where: { $0 == previousSemester }) {
+                updatedSemester = matched
+            } else if let currentSemester,
+                      let matchedCurrent = mergedSemesters.first(where: { $0 == currentSemester }) {
+                updatedSemester = matchedCurrent
+            } else {
+                updatedSemester = mergedSemesters.last! // force unwrap is safe as fetchedSemesters is checked not empty
             }
 
+            courses = refreshedCourses
+            semesters = mergedSemesters
+            semester = updatedSemester
+            updateWeekAfterRefresh(previousSemester: previousSemester)
             refreshCache()
         } catch {
             networkError = error
@@ -189,14 +220,30 @@ public class CourseModel: ObservableObject {
 
     /// Refresh graduate courses.
     @MainActor public func refreshForGraduate() async {
+        let previousSemester = semester
         do {
             guard studentType == .grad else {
                 throw LocatableError()
             }
-            let (courses, semester) = try await GraduateCourseStore.shared.getRefreshedCourses()
+            let (courses, fetchedSemester) = try await GraduateCourseStore.shared.getRefreshedCourses()
+            var updatedSemester = GraduateCourseStore.reconcileSemester(
+                fetchedSemester,
+                previousSemester: previousSemester
+            )
+            if updatedSemester.startDate == nil,
+               updatedSemester == previousSemester,
+               let preservedStartDate = previousSemester.startDate {
+                updatedSemester.startDate = preservedStartDate
+            }
+            if let preservedStartDate = updatedSemester.startDate,
+               fetchedSemester.startDate == nil {
+                await GraduateCourseStore.shared.updateSemesterStartDate(preservedStartDate, for: updatedSemester)
+            }
+
             self.courses = courses
-            self.semester = semester
+            self.semester = updatedSemester
             self.semesters = []
+            updateWeekAfterRefresh(previousSemester: previousSemester)
             refreshCache()
         } catch {
             networkError = error
@@ -205,24 +252,152 @@ public class CourseModel: ObservableObject {
     
     /// The semester start date received from server might be incorrect. This method support user to manually set the start date.
     public func manualResetSemesterStartDate(startDate: Date) {
-        semester.startDate = startDate
+        let normalizedDate = Calendar.current.startOfDay(for: startDate)
+        semester.startDate = normalizedDate
         if let idx = semesters.firstIndex(of: semester) {
-            semesters[idx].startDate = startDate
+            semesters[idx].startDate = normalizedDate
         }
-        refreshCache()
+        week = computeWeekOffset(from: normalizedDate, courses: courses)
+
+        let currentSemester = semester
+        let currentStudentType = studentType
+        SemesterStartDateStore.shared.setManualStartDate(
+            normalizedDate,
+            for: currentStudentType,
+            semesterId: currentSemester.semesterId
+        )
+        refreshCache(sync: true)
+
+        Task {
+            switch currentStudentType {
+            case .undergrad:
+                await UndergraduateCourseStore.shared.updateSemesterStartDate(
+                    normalizedDate,
+                    for: currentSemester.semesterId
+                )
+            case .grad:
+                await GraduateCourseStore.shared.updateSemesterStartDate(
+                    normalizedDate,
+                    for: currentSemester
+                )
+            case .staff:
+                break
+            }
+        }
     }
     
     
     /// An internal method that persists data to disk when model updates.
-    func refreshCache() {
-        Task(priority: .background) {
-            let cache = CourseModelCache(
-                studentType: studentType,
-                courses: courses,
-                semester: semester,
-                semesters: studentType == .grad ? [] : semesters
+    func refreshCache(sync: Bool = false) {
+        let cache = CourseModelCache(
+            studentType: studentType,
+            courses: courses,
+            semester: semester,
+            semesters: studentType == .grad ? [] : semesters
+        )
+        CourseModelCacheStore.shared.save(cache, sync: sync)
+    }
+
+    private func updateWeekAfterRefresh(previousSemester: Semester) {
+        if semester != previousSemester || (previousSemester.startDate == nil && semester.startDate != nil) {
+            week = computeWeekOffset(from: semester.startDate, courses: courses)
+        } else {
+            let range = weekRange
+            if week < range.lowerBound {
+                week = range.lowerBound
+            } else if week > range.upperBound {
+                week = range.upperBound
+            }
+        }
+    }
+
+    static func mergeUndergraduateSemesters(
+        fetched: [Semester],
+        previousSemesters: [Semester],
+        previousSelectedSemester: Semester?,
+        startDateStore: SemesterStartDateStore = .shared,
+        configStartDates: [Int: Date] = ConfigurationCenter.configuration.semesterStartDate
+    ) -> [Semester] {
+        var fallbackPool = previousSemesters
+        if let previousSelectedSemester {
+            if let idx = fallbackPool.firstIndex(of: previousSelectedSemester) {
+                if previousSelectedSemester.startDate != nil {
+                    fallbackPool[idx].startDate = previousSelectedSemester.startDate
+                }
+            } else {
+                fallbackPool.append(previousSelectedSemester)
+            }
+        }
+
+        return UndergraduateCourseStore.reconcileSemesters(
+            fetched,
+            previousSemesters: fallbackPool,
+            startDateStore: startDateStore,
+            configStartDates: configStartDates
+        )
+    }
+
+    static func reconcileCache(
+        _ cache: CourseModelCache,
+        startDateStore: SemesterStartDateStore = .shared,
+        configStartDates: [Int: Date] = ConfigurationCenter.configuration.semesterStartDate,
+        undergradStoredSemesters: [Semester]? = nil,
+        gradStoredSemester: Semester? = nil
+    ) -> CourseModelCache {
+        switch cache.studentType {
+        case .undergrad:
+            let storedSemesters = undergradStoredSemesters
+                ?? (try? Disk.retrieve("fdutools/undergrad-semesters.json", from: .appGroup, as: [Semester].self))
+                ?? []
+            let baseSemesters = cache.semesters.isEmpty ? storedSemesters : cache.semesters
+            let resolvedSemesters = mergeUndergraduateSemesters(
+                fetched: baseSemesters,
+                previousSemesters: storedSemesters,
+                previousSelectedSemester: cache.semester,
+                startDateStore: startDateStore,
+                configStartDates: configStartDates
             )
-            try Disk.save(cache, to: .appGroup, as: "fdutools/course-model.json")
+            var resolvedSemester = cache.semester
+            let matchedListDate = resolvedSemesters.first(where: { $0 == cache.semester })?.startDate
+            resolvedSemester.startDate = startDateStore.resolveStartDate(
+                for: .undergrad,
+                semesterId: cache.semester.semesterId,
+                serverStartDate: nil,
+                cachedStartDate: cache.semester.startDate ?? matchedListDate,
+                configStartDate: configStartDates[cache.semester.semesterId]
+            )
+            var syncedSemesters = resolvedSemesters
+            if let idx = syncedSemesters.firstIndex(of: resolvedSemester),
+               let startDate = resolvedSemester.startDate {
+                syncedSemesters[idx].startDate = startDate
+            }
+            return CourseModelCache(
+                studentType: cache.studentType,
+                courses: cache.courses,
+                semester: resolvedSemester,
+                semesters: syncedSemesters
+            )
+
+        case .grad:
+            let storedSemester = gradStoredSemester
+                ?? (try? Disk.retrieve("fdutools/grad-semesters.json", from: .appGroup, as: Semester.self))
+            let sameSemesterStoredDate = storedSemester == cache.semester ? storedSemester?.startDate : nil
+            var resolvedSemester = cache.semester
+            resolvedSemester.startDate = startDateStore.resolveStartDate(
+                for: .grad,
+                semesterId: cache.semester.semesterId,
+                serverStartDate: nil,
+                cachedStartDate: cache.semester.startDate ?? sameSemesterStoredDate
+            )
+            return CourseModelCache(
+                studentType: cache.studentType,
+                courses: cache.courses,
+                semester: resolvedSemester,
+                semesters: []
+            )
+
+        case .staff:
+            return cache
         }
     }
     
@@ -274,8 +449,11 @@ func computeWeekOffset(from startDate: Date?, courses: [Course]) -> Int {
     guard let startDate = startDate else { return min }
 
     let calendar = Calendar.current
-    let components = calendar.dateComponents([.weekOfYear], from: startDate, to: Date.now)
-    let weeks = (components.weekOfYear ?? 0) + 1
+    let normalizedStart = calendar.startOfDay(for: startDate)
+    let normalizedToday = calendar.startOfDay(for: Date.now)
+    let components = calendar.dateComponents([.day], from: normalizedStart, to: normalizedToday)
+    let days = components.day ?? 0
+    let weeks = (days >= 0 ? (days / 7) : ((days - 6) / 7)) + 1
 
     if weeks < min {
         return min
