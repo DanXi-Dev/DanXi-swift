@@ -84,8 +84,23 @@ struct CanteenPage: View {
 
 private struct CanteenPageContent: View {
     let canteens: [Canteen]
-    
+    #if !os(watchOS)
+    @AppStorage("canteen-campus") private var selectedCampus = "本部"
+
+    private var selectedCanteen: Canteen? {
+        canteens.first(where: { $0.campus == selectedCampus }) ?? canteens.first
+    }
+
+    private var campusSelection: Binding<String> {
+        Binding(
+            get: { selectedCanteen?.campus ?? selectedCampus },
+            set: { selectedCampus = $0 }
+        )
+    }
+    #endif
+
     var body: some View {
+        #if os(watchOS)
         List(canteens) { canteen in
             Section(canteen.campus) {
                 ForEach(canteen.diningRooms) { room in
@@ -94,10 +109,37 @@ private struct CanteenPageContent: View {
             }
             .headerProminence(.increased)
         }
-        #if !os(watchOS)
-        .listStyle(SidebarListStyle()) // support fold section
+        #else
+        VStack(spacing: 0) {
+            if !canteens.isEmpty {
+                Picker(String(localized: "Campus", bundle: .module), selection: campusSelection) {
+                    ForEach(canteens) { canteen in
+                        Text(canteen.campus).tag(canteen.campus)
+                    }
+                }
+                .pickerStyle(.segmented)
+                .padding(.horizontal)
+                .padding(.vertical, 8)
+            }
+
+            canteenList
+        }
+        .background(Color(uiColor: .systemGroupedBackground))
         #endif
     }
+
+    #if !os(watchOS)
+    @ViewBuilder private var canteenList: some View {
+        let list = List(selectedCanteen?.diningRooms ?? []) { room in
+            CanteenRow(room: room)
+        }
+        if #available(iOS 17.0, *) {
+            list.contentMargins(.top, 4, for: .scrollContent)
+        } else {
+            list
+        }
+    }
+    #endif
 }
 
 fileprivate struct CanteenRow: View {
