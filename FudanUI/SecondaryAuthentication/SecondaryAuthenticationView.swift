@@ -368,4 +368,54 @@ struct PuzzleSheet: View {
     func stopTasks() { operationID = UUID(); task?.cancel(); task = nil; busy = false }
     func cancel() { stopTasks(); Task { await flow.cancel() } }
 }
+
+extension View {
+    func secondaryAuthenticationSheets(
+        enrollmentAccount: Binding<String?>,
+        verification: Binding<MyStore.HistoryChallenge?>,
+        onVerified: @escaping @MainActor () async -> Void
+    ) -> some View {
+        modifier(SecondaryAuthenticationSheetsModifier(
+            enrollmentAccount: enrollmentAccount,
+            verification: verification,
+            onVerified: onVerified
+        ))
+    }
+}
+
+private struct SecondaryAuthenticationSheetsModifier: ViewModifier {
+    @Binding var enrollmentAccount: String?
+    @Binding var verification: MyStore.HistoryChallenge?
+    let onVerified: @MainActor () async -> Void
+    @State private var resumeAfterDismiss = false
+
+    func body(content: Content) -> some View {
+        content
+            .sheet(isPresented: Binding(get: { enrollmentAccount != nil }, set: { if !$0 { enrollmentAccount = nil } }),
+                   onDismiss: handleDismiss) {
+                if let account = enrollmentAccount {
+                    OTPEnrollmentView(account: account) {
+                        resumeAfterDismiss = true
+                        enrollmentAccount = nil
+                    }
+                }
+            }
+            .sheet(item: $verification, onDismiss: handleDismiss) { request in
+                SecondaryAuthenticationView(flow: request.flow, challenge: request.challenge,
+                                            otpAccount: request.flow.username, preferredMethod: .otp) {
+                    resumeAfterDismiss = true
+                    verification = nil
+                } onCancel: {
+                    verification = nil
+                }
+            }
+    }
+
+    private func handleDismiss() {
+        if resumeAfterDismiss {
+            resumeAfterDismiss = false
+            Task { await onVerified() }
+        }
+    }
+}
 #endif

@@ -40,6 +40,32 @@ public actor MyStore: ClearableStorage {
         try await task.value
     }
     
+    private func perform<T>(allowLogin: Bool, _ operation: (Bool) async throws -> T) async throws -> (Credential?, T) {
+        let credential = CredentialStore.shared.credential
+        let result: T
+        if let credential, try OTPKeyStore.load(for: credential.username) != nil {
+            do {
+                result = try await operation(false)
+            } catch MyAPI.HistoryAccessError.verificationRequired {
+                do {
+                    try await signInForHistory(credential: credential)
+                } catch is HistoryChallenge where Task.isCancelled || credential != CredentialStore.shared.credential {
+                    throw CancellationError()
+                }
+                result = try await operation(false)
+            }
+        } else {
+            result = try await operation(allowLogin)
+        }
+        try Task.checkCancellation()
+        guard credential == CredentialStore.shared.credential else { throw CancellationError() }
+        return (credential, result)
+    }
+
+    func fetch(_ request: URLRequest, allowLogin: Bool = true) async throws -> Data {
+        try await perform(allowLogin: allowLogin) { try await MyAPI.fetch(request, allowLogin: $0) }.1
+    }
+
     public func getCachedElectricityLogs(allowLogin: Bool = true) async throws -> [ElectricityLog] {
         if let electricityLog, logAccount == CredentialStore.shared.credential?.username {
             return electricityLog
@@ -49,20 +75,9 @@ public actor MyStore: ClearableStorage {
     }
     
     public func getRefreshedElectricityLogs(allowLogin: Bool = true) async throws -> [ElectricityLog] {
-        let credential = CredentialStore.shared.credential
-        let electricityLog: [ElectricityLog]
-        if let credential, try OTPKeyStore.load(for: credential.username) != nil {
-            do {
-                electricityLog = try await MyAPI.getElectricityLogs(allowLogin: false)
-            } catch MyAPI.HistoryAccessError.verificationRequired {
-                try await signInForHistory(credential: credential)
-                electricityLog = try await MyAPI.getElectricityLogs(allowLogin: false)
-            }
-        } else {
-            electricityLog = try await MyAPI.getElectricityLogs(allowLogin: allowLogin)
+        let (credential, electricityLog) = try await perform(allowLogin: allowLogin) {
+            try await MyAPI.getElectricityLogs(allowLogin: $0)
         }
-        try Task.checkCancellation()
-        guard credential == CredentialStore.shared.credential else { throw CancellationError() }
         logAccount = credential?.username
         self.electricityLog = electricityLog
         self.lastUpdated = Date.now
