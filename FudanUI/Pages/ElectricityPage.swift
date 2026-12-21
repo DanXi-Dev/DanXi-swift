@@ -7,7 +7,6 @@ struct ElectricityPage: View {
     #if os(iOS)
     @State private var verification: MyStore.HistoryChallenge?
     @State private var enrollmentAccount: String?
-    @State private var resumeAfterBinding = false
     #endif
     @State private var history: History = .loading
 
@@ -53,28 +52,8 @@ struct ElectricityPage: View {
             .task { await loadHistory() }
         }
         #if os(iOS)
-        .sheet(isPresented: Binding(get: { enrollmentAccount != nil }, set: { if !$0 { enrollmentAccount = nil } }),
-               onDismiss: {
-                   if resumeAfterBinding {
-                       resumeAfterBinding = false
-                       Task { await loadHistory(refresh: true) }
-                   }
-               }) {
-            if let account = enrollmentAccount {
-                OTPEnrollmentView(account: account) {
-                    resumeAfterBinding = true
-                    enrollmentAccount = nil
-                }
-            }
-        }
-        .sheet(item: $verification) { request in
-            SecondaryAuthenticationView(flow: request.flow, challenge: request.challenge,
-                                otpAccount: request.flow.username, preferredMethod: .otp) {
-                verification = nil
-                await loadHistory(refresh: true)
-            } onCancel: {
-                verification = nil
-            }
+        .secondaryAuthenticationSheets(enrollmentAccount: $enrollmentAccount, verification: $verification) {
+            await loadHistory(refresh: true)
         }
         #endif
         .navigationTitle(String(localized: "Dorm Electricity", bundle: .module))
