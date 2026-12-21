@@ -90,34 +90,34 @@ public struct CampusContent: View {
 public struct CampusDetail: View {
     @EnvironmentObject private var navigator: AppNavigator
     @EnvironmentObject private var campusNavigator: CampusNavigator
-    @State private var path = NavigationPath()
-    
-    func appendDetail(item: any Hashable, replace: Bool) {
-        if replace {
-            path.removeLast(path.count)
-        }
-        path.append(item)
-    }
     
     public init() {
         
     }
     
     public var body: some View {
-        NavigationStack(path: $path) {
-            CampusNavigation {
+        DetailNavigationStack(
+            resolveRoot: { item -> CampusSection? in
+                item as? CampusSection
+            },
+            root: { section in
+                section.destination
+            },
+            placeholder: {
                 Image(systemName: "square.stack")
                     .symbolVariant(.fill)
                     .foregroundStyle(.tertiary)
                     .font(.system(size: 60))
+            },
+            navigation: { root in
+                CampusNavigation {
+                    root
+                }
             }
-        }
-        .onReceive(navigator.detailSubject) { item, replace in
-            appendDetail(item: item, replace: replace)
-        }
+        )
         .onReceive(campusNavigator.campusSection) { section in
             guard let section = CampusSection(rawValue: section) else { return }
-            appendDetail(item: section, replace: false)
+            navigator.pushDetail(value: section, replace: true)
         }
     }
 }

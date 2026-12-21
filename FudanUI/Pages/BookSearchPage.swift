@@ -80,7 +80,7 @@ struct BookSearchPage: View {
                         #endif
 
                         ForEach(pinnedBooks) { book in
-                            DetailLink(value: book, action: {
+                            DetailLink(value: book, replace: false, action: {
                                 #if !os(watchOS)
                                 if #available(iOS 17.0, *) {
                                     pinnedBooksTip.invalidate(reason: .actionPerformed)
@@ -118,7 +118,7 @@ struct BookSearchPage: View {
                         pageSize: pageSize
                     )
                 } content: { book in
-                    DetailLink(value: book) {
+                    DetailLink(value: book, replace: false) {
                         BookRow(book: book)
                             .navigationStyle()
                     }

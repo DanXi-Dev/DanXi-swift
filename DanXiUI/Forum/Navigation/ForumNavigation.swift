@@ -79,73 +79,32 @@ public struct ForumContent: View {
     }
 }
 
-#if targetEnvironment(macCatalyst)
-extension DanXiKit.Hole: ViewUtils.ReplaceableDetail {}
-extension HoleLoader: ReplaceableDetail {}
-
-private struct ForumSelection {
-    let id = UUID()
-    let loader: HoleLoader
-}
-#endif
-
 public struct ForumDetail: View {
-    @EnvironmentObject private var navigator: AppNavigator
-    @State private var path = NavigationPath()
-
-    #if targetEnvironment(macCatalyst)
-    @State private var selection: ForumSelection?
-    #endif
-
-    func appendDetail(item: any Hashable, replace: Bool) {
-        #if targetEnvironment(macCatalyst)
-        if replace, let loader = (item as? Hole).map(HoleLoader.init) ?? (item as? HoleLoader) {
-            // List selections own the detail root. Only links inside it need a back stack.
-            selection = ForumSelection(loader: loader)
-            path = NavigationPath()
-            return
-        }
-        #endif
-        path.append(item)
-    }
-
     public init() { }
     
     public var body: some View {
-        NavigationStack(path: $path) {
-            ForumNavigation {
-                root
-            }
-        }
-        .onReceive(navigator.detailSubject) { item, replace in
-            appendDetail(item: item, replace: replace)
-        }
-    }
-
-    @ViewBuilder private var root: some View {
-        #if targetEnvironment(macCatalyst)
-        if let selection {
-            // Give each selection fresh page state, including a repeat tap on the same post.
-            Group {
-                if let hole = selection.loader.hole {
+        DetailNavigationStack(
+            resolveRoot: { item -> HoleLoader? in
+                (item as? Hole).map(HoleLoader.init) ?? (item as? HoleLoader)
+            },
+            root: { loader in
+                if let hole = loader.hole {
                     HolePage(hole)
                 } else {
-                    HoleLoaderPage(loader: selection.loader)
+                    HoleLoaderPage(loader: loader)
+                }
+            },
+            placeholder: {
+                Image(systemName: "text.bubble")
+                    .symbolVariant(.fill)
+                    .foregroundStyle(.tertiary)
+                    .font(.system(size: 60))
+            },
+            navigation: { root in
+                ForumNavigation {
+                    root
                 }
             }
-            .id(selection.id)
-        } else {
-            placeholder
-        }
-        #else
-        placeholder
-        #endif
-    }
-
-    private var placeholder: some View {
-        Image(systemName: "text.bubble")
-            .symbolVariant(.fill)
-            .foregroundStyle(.tertiary)
-            .font(.system(size: 60))
+        )
     }
 }

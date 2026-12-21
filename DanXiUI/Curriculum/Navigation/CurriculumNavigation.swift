@@ -104,30 +104,44 @@ public struct CurriculumEmbeddedContent: View {
     }
 }
 
+private enum CurriculumDetailRoot {
+    case course(CourseGroup)
+    case section(CurriculumSection)
+}
+
 public struct CurriculumDetail: View {
-    @EnvironmentObject private var navigator: AppNavigator
-    @State private var path = NavigationPath()
-    
-    func appendDetail(item: any Hashable, replace: Bool) {
-        if replace {
-            path.removeLast(path.count)
-        }
-        path.append(item)
-    }
-    
     public init() { }
     
     public var body: some View {
-        NavigationStack(path: $path) {
-            CurriculumNavigation {
+        DetailNavigationStack(
+            resolveRoot: { item -> CurriculumDetailRoot? in
+                if let course = item as? CourseGroup {
+                    return .course(course)
+                }
+                if let section = item as? CurriculumSection {
+                    return .section(section)
+                }
+                return nil
+            },
+            root: { root in
+                switch root {
+                case .course(let course):
+                    CoursePage(courseGroup: course)
+                case .section(.moderate):
+                    CurriculumModeratePage()
+                }
+            },
+            placeholder: {
                 Image(systemName: "books.vertical")
                     .symbolVariant(.fill)
                     .foregroundStyle(.tertiary)
                     .font(.system(size: 60))
+            },
+            navigation: { root in
+                CurriculumNavigation {
+                    root
+                }
             }
-        }
-        .onReceive(navigator.detailSubject) { item, replace in
-            appendDetail(item: item, replace: replace)
-        }
+        )
     }
 }
