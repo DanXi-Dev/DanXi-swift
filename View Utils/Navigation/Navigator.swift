@@ -1,6 +1,9 @@
 import SwiftUI
 import Combine
 
+/// Destinations that handle replacement without reusing the previous view's state.
+public protocol ReplaceableDetail: Hashable {}
+
 /// An organizer for navigation.
 ///  
 /// This object is passed down the view hierarchy as environment object. Use this object
@@ -37,7 +40,7 @@ public class AppNavigator: ObservableObject {
     /// This function pushes the value to the detail column on wide screen. On smaller screen,
     /// this function simply pushes value into the current navigation stack.
     public func pushDetail(value: any Hashable, replace: Bool) {
-        // FIXME: "replace" on navigation stack is being treated as a simple view update by SwiftUI, resulting in some subview not being correctly updated. As a workaround, we currently disable replace on all navigation pushes.
-        detailSubject.send((value, false))
+        // Keep append-only behavior for destinations that rely on SwiftUI's default identity.
+        detailSubject.send((value, replace && value is any ReplaceableDetail))
     }
 }
