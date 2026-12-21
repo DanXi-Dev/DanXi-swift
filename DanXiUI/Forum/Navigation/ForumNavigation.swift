@@ -79,18 +79,30 @@ public struct ForumContent: View {
     }
 }
 
+private enum ForumDetailRoot {
+    case hole(Hole)
+    case loader(HoleLoader)
+}
+
 public struct ForumDetail: View {
     public init() { }
     
     public var body: some View {
         DetailNavigationStack(
-            resolveRoot: { item -> HoleLoader? in
-                (item as? Hole).map(HoleLoader.init) ?? (item as? HoleLoader)
+            resolveRoot: { item -> ForumDetailRoot? in
+                if let hole = item as? Hole {
+                    return .hole(hole)
+                }
+                if let loader = item as? HoleLoader {
+                    return .loader(loader)
+                }
+                return nil
             },
-            root: { loader in
-                if let hole = loader.hole {
+            root: { root in
+                switch root {
+                case .hole(let hole):
                     HolePage(hole)
-                } else {
+                case .loader(let loader):
                     HoleLoaderPage(loader: loader)
                 }
             },
