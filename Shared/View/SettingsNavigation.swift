@@ -79,28 +79,42 @@ struct SettingsContent: View {
     }
 }
 
+private enum SettingsDetailRoot {
+    case settings(SettingsSection)
+    case forumSettings(DanXiUI.ForumSettingsSection)
+}
+
 struct SettingsDetail: View {
-    @EnvironmentObject private var navigator: AppNavigator
-    @State private var path = NavigationPath()
-    
-    func appendDetail(item: any Hashable, replace: Bool) {
-        if replace {
-            path.removeLast(path.count)
-        }
-        path.append(item)
-    }
-    
     var body: some View {
-        NavigationStack(path: $path) {
-            SettingsNavigation {
+        DetailNavigationStack(
+            resolveRoot: { item -> SettingsDetailRoot? in
+                if let section = item as? SettingsSection {
+                    return .settings(section)
+                }
+                if let section = item as? DanXiUI.ForumSettingsSection {
+                    return .forumSettings(section)
+                }
+                return nil
+            },
+            root: { root in
+                switch root {
+                case .settings(let section):
+                    section.destination
+                case .forumSettings(let section):
+                    section.destination
+                }
+            },
+            placeholder: {
                 Image(systemName: "gearshape")
                     .symbolVariant(.fill)
                     .foregroundStyle(.tertiary)
                     .font(.system(size: 60))
+            },
+            navigation: { root in
+                SettingsNavigation {
+                    root
+                }
             }
-        }
-        .onReceive(navigator.detailSubject) { item, replace in
-            appendDetail(item: item, replace: replace)
-        }
+        )
     }
 }
