@@ -244,7 +244,9 @@ struct HolePage: View {
             }
             if #available(iOS 17.0, *) {
                 aiSummaryGroup
+                    #if !targetEnvironment(macCatalyst)
                     .popoverTip(aiSummaryTip)
+                    #endif
             }
             else{
                 aiSummaryGroup
@@ -365,7 +367,9 @@ struct HolePage: View {
                 
                 if #available(iOS 17.0, *) {
                     baseMenu
+                        #if !targetEnvironment(macCatalyst)
                         .popoverTip(favoriteOrSubscribeTip)
+                        #endif
                 }
                 else{
                     baseMenu

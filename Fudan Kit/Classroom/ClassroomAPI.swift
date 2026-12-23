@@ -1,5 +1,6 @@
 import Foundation
 import SwiftSoup
+import Utils
 
 /// API collection that shows classroom occupation status.
 ///
@@ -7,8 +8,20 @@ import SwiftSoup
 /// To enable users to view course schedules anywhere, we use WebVPN service to access this service
 /// outside campus.
 public enum ClassroomAPI {
-    /// Get classroom and schedules in the given building. Authenticate to WebVPN before calling this.
-    ///
+    private static func scheduleURL(for query: ClassroomQuery) -> URL {
+        let day = query.date.formatted(
+            Date.ISO8601FormatStyle(timeZone: ClassroomDates.calendar.timeZone).year().month().day()
+        )
+        var components = URLComponents(string: "https://webvpn.fudan.edu.cn/http/77726476706e69737468656265737421a1a70fca737e39032e46df/")!
+        components.queryItems = [
+            URLQueryItem(name: "b", value: query.building.rawValue),
+            URLQueryItem(name: "c", value: ""),
+            URLQueryItem(name: "p", value: ""),
+            URLQueryItem(name: "day", value: day)
+        ]
+        return components.url!
+    }
+
     /// ## API Detail
     ///
     /// The server respond with the following HTML structure:
@@ -52,19 +65,25 @@ public enum ClassroomAPI {
     ///     </tr>
     /// </table>
     /// ```
-    public static func getClassrooms(building: Building) async throws -> [Classroom] {
-        // get data from server
-        var component = URLComponents(string: "https://webvpn.fudan.edu.cn/http/77726476706e69737468656265737421a1a70fca737e39032e46df/")!
-        component.queryItems = [URLQueryItem(name: "b", value: building.rawValue)]
-        let url = component.url!
-        let (data, _) = try await URLSession.campusSession.data(from: url)
-        
+    public static func getClassrooms(for query: ClassroomQuery) async throws -> [Classroom] {
+        let request = constructRequest(scheduleURL(for: query))
+        let (data, _) = try await WebVPNManager.shared.data(for: request)
+
+        let document = try decodeHTMLDocument(data)
+        // Some pages echo the actual schedule day as yyyy/M/d. Never cache a fallback day.
+        if let value = try document.select("input#datetime").first()?.attr("value"),
+           !value.isEmpty {
+            let day = value.split { $0 == "/" || $0 == "-" }.map { Int($0) }
+            let expected = ClassroomDates.calendar.dateComponents([.year, .month, .day], from: query.date)
+            guard day == [expected.year, expected.month, expected.day] else {
+                throw CampusError.customError(message: String(localized: "No classroom schedule is available for this date.", bundle: .module))
+            }
+        }
+        guard let table = try document.select("#statusTable_0").first(),
+              let body = table.children().first() else { throw LocatableError() }
+
         var classrooms: [Classroom] = []
-        
-        // parse classrooms
-        let table = try decodeHTMLElement(data, selector: "#statusTable_0")
-        
-        let rows = table.children().first()!.children()
+        let rows = body.children()
             .filter { $0.tagName() == "tr" }.dropFirst(3)
         for row in rows {
             // parse classroom information

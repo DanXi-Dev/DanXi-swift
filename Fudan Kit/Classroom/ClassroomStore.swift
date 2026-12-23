@@ -2,54 +2,59 @@ import Foundation
 
 public actor ClassroomStore: ClearableStorage {
     public static let shared = ClassroomStore()
-    
-    var classroomsCache: [Building: [Classroom]] = [:]
-    
-    private var lastLoginDate: Date? = nil
-    
-    private var shouldLogin: Bool {
-        guard let lastLoginDate else { return true }
-        
-        var dateComponents = DateComponents()
-        dateComponents.hour = 2
-        
-        let calendar = Calendar.current
-        guard let addedDate = calendar.date(byAdding: dateComponents, to: lastLoginDate) else { return true }
-        
-        return addedDate < Date.now
-    }
-    
-    private func authenticate() async throws {
-        if shouldLogin {
-            _ = try await Authenticator.shared.authenticate(URL(string: "https://webvpn.fudan.edu.cn/login?cas_login=true")!)
-            lastLoginDate = Date()
-        }
-    }
-    
-    public func getCachedClassroom(building: Building) async throws -> [Classroom] {
-        if let classrooms = classroomsCache[building] {
+
+    private var classroomsCache: [ClassroomQuery: [Classroom]] = [:]
+
+    public func getClassrooms(for query: ClassroomQuery, refresh: Bool = false) async throws -> [Classroom] {
+        if !refresh, let classrooms = classroomsCache[query] {
             return classrooms
         }
-        
-        try await authenticate()
-        let classrooms = try await ClassroomAPI.getClassrooms(building: building)
-        classroomsCache[building] = classrooms
+
+        let classrooms = try await ClassroomAPI.getClassrooms(for: query)
+        classroomsCache[query] = classrooms
         return classrooms
     }
-    
-    public func getRefreshedClassroom(building: Building) async throws -> [Classroom] {
-        try await authenticate()
-        let classrooms = try await ClassroomAPI.getClassrooms(building: building)
-        classroomsCache[building] = classrooms
-        return classrooms
-    }
-    
+
     public func clearCache() {
         classroomsCache = [:]
-        lastLoginDate = nil
     }
-    
-    public func setupPreview(_ cache: [Building: [Classroom]]) {
-        self.classroomsCache = cache
+
+    public func setupPreview(_ cache: [Building: [Classroom]], date: Date = .now) {
+        for (building, classrooms) in cache {
+            classroomsCache[ClassroomQuery(building: building, date: date)] = classrooms
+        }
+    }
+}
+
+/// The classroom service uses the calendar day in Shanghai, even when the device is abroad.
+public enum ClassroomDates {
+    public static let calendar: Calendar = {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone(identifier: "Asia/Shanghai")!
+        return calendar
+    }()
+
+    /// Yesterday through 14 days from today, inclusive, in Shanghai time.
+    public static func selectableDates(relativeTo now: Date = .now) -> ClosedRange<Date> {
+        let today = calendar.startOfDay(for: now)
+        let start = calendar.date(byAdding: .day, value: -1, to: today) ?? today
+        let end = calendar.date(byAdding: .day, value: 14, to: today) ?? today
+        return start...end
+    }
+
+    public static func validSelection(_ date: Date, relativeTo now: Date = .now) -> Date {
+        let day = calendar.startOfDay(for: date)
+        return selectableDates(relativeTo: now).contains(day) ? day : calendar.startOfDay(for: now)
+    }
+}
+
+/// A schedule request and its cache key identify one building on one Shanghai day.
+public struct ClassroomQuery: Hashable {
+    public let building: Building
+    public let date: Date
+
+    public init(building: Building, date: Date = .now) {
+        self.building = building
+        self.date = ClassroomDates.calendar.startOfDay(for: date)
     }
 }

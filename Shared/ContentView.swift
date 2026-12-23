@@ -46,7 +46,7 @@ struct ContentView: View {
             Task { @MainActor in
                 try? await Task.sleep(for: .seconds(0.1))
                 if !navigator.isCompactMode {
-                    navigator.detailSubject.send((ForumSettingsSection.notification, false))
+                    navigator.detailSubject.send((ForumSettingsSection.notification, true))
                 }
             }
         }
@@ -55,7 +55,7 @@ struct ContentView: View {
             Task { @MainActor in
                 try? await Task.sleep(for: .seconds(0.1))
                 if !navigator.isCompactMode {
-                    navigator.detailSubject.send((ForumSettingsSection.foldedContent, false))
+                    navigator.detailSubject.send((ForumSettingsSection.foldedContent, true))
                 }
             }
         }

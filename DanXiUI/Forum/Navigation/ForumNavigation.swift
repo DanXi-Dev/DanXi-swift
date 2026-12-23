@@ -79,31 +79,44 @@ public struct ForumContent: View {
     }
 }
 
+private enum ForumDetailRoot {
+    case hole(Hole)
+    case loader(HoleLoader)
+}
+
 public struct ForumDetail: View {
-    @EnvironmentObject private var navigator: AppNavigator
-    @State private var path = NavigationPath()
-    
-    func appendDetail(item: any Hashable, replace: Bool) {
-        // FIXME: this code block should exist, but it will cause bug. I'll investigate it later.
-        //        if replace {
-        //            path.removeLast(path.count)
-        //        }
-        path.append(item)
-    }
-    
     public init() { }
     
     public var body: some View {
-        NavigationStack(path: $path) {
-            ForumNavigation {
+        DetailNavigationStack(
+            resolveRoot: { item -> ForumDetailRoot? in
+                if let hole = item as? Hole {
+                    return .hole(hole)
+                }
+                if let loader = item as? HoleLoader {
+                    return .loader(loader)
+                }
+                return nil
+            },
+            root: { root in
+                switch root {
+                case .hole(let hole):
+                    HolePage(hole)
+                case .loader(let loader):
+                    HoleLoaderPage(loader: loader)
+                }
+            },
+            placeholder: {
                 Image(systemName: "text.bubble")
                     .symbolVariant(.fill)
                     .foregroundStyle(.tertiary)
                     .font(.system(size: 60))
+            },
+            navigation: { root in
+                ForumNavigation {
+                    root
+                }
             }
-        }
-        .onReceive(navigator.detailSubject) { item, replace in
-            appendDetail(item: item, replace: replace)
-        }
+        )
     }
 }

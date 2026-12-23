@@ -286,7 +286,9 @@ fileprivate struct CalendarContent: View {
         }
         if #available(iOS 17.0, *) {
             baseMenu
+                #if !targetEnvironment(macCatalyst)
                 .popoverTip(exportToCalendarTip)
+                #endif
         } else {
             baseMenu
         }

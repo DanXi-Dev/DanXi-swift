@@ -99,7 +99,9 @@ struct WelcomeSheet: View {
                 #endif
                 UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .badge, .sound, .providesAppNotificationSettings]) { granted, error in
                     #if os(iOS)
-                    skipNotification = true
+                    DispatchQueue.main.async {
+                        skipNotification = true
+                    }
                     #endif
                 }
             } label: {

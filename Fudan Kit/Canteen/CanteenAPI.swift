@@ -24,10 +24,10 @@ public enum CanteenAPI {
     ///
     /// - Important
     /// This API is only available during dining time. Otherwise it will throw `CampusError.notDiningTime`
-    public static func getCanteenQueuing() async throws -> [Canteen] {
+    public static func getCanteenQueuing(allowLogin: Bool = true) async throws -> [Canteen] {
         // get data from server
         let url = URL(string: "https://my.fudan.edu.cn/simple_list/stqk")!
-        let data = try await Authenticator.shared.authenticate(url)
+        let data = try await MyStore.shared.fetch(constructRequest(url), allowLogin: allowLogin)
         let htmlStr = String(data: data, encoding: String.Encoding.utf8)!
         
         // check for dining time

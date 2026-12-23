@@ -57,6 +57,7 @@ fileprivate struct HomePageContent: View {
         }
         .listStyle(.plain)
         .searchable(text: $searchText)
+        .fixSearchDismissal()
         .toolbar {
             if profileStore.isAdmin {
                 Menu {
