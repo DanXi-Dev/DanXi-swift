@@ -19,25 +19,6 @@ struct ReservationPage: View {
     }
 }
 
-/// A network-free reservation screen for app-level visual verification.
-public struct ReservationDemoPage: View {
-    public init() {}
-
-    public var body: some View {
-        NavigationStack {
-            SportsVenueContent(
-                venue: ReservationDemoData.venue,
-                detail: ReservationDemoData.detail,
-                testCalendar: ReservationDemoData.calendar,
-                reservationInfoVisibilityOverrides: ReservationDemoData.reservationInfoVisibility,
-                initialDate: ReservationDemoData.date
-            )
-            .navigationTitle(ReservationDemoData.venue.name)
-            .navigationBarTitleDisplayMode(.inline)
-        }
-    }
-}
-
 private struct SportsVenueList: View {
     let campusFilter: BookingCampusFilter
     @State private var venues: [BookingVenue] = []
@@ -211,26 +192,10 @@ private struct SportsVenuePage: View {
 private struct SportsVenueContent: View {
     let venue: BookingVenue
     let detail: BookingVenueDetail
-    let testCalendar: BookingCalendar?
-    let reservationInfoVisibilityOverrides: [Int: Bool]
-    @State private var date: Date
+    @State private var date: Date = .now
     @State private var presentedSheet: VenueSheet?
     @State private var reservationSucceeded = false
     @State private var calendarVersion = UUID()
-
-    init(
-        venue: BookingVenue,
-        detail: BookingVenueDetail,
-        testCalendar: BookingCalendar? = nil,
-        reservationInfoVisibilityOverrides: [Int: Bool] = [:],
-        initialDate: Date = .now
-    ) {
-        self.venue = venue
-        self.detail = detail
-        self.testCalendar = testCalendar
-        self.reservationInfoVisibilityOverrides = reservationInfoVisibilityOverrides
-        _date = State(initialValue: initialDate)
-    }
 
     var body: some View {
         List {
@@ -284,21 +249,17 @@ private struct SportsVenueContent: View {
 
             if detail.usable {
                 Section(bookingLocalized("Time Slots")) {
-                    if let testCalendar {
-                        periodRows(for: testCalendar)
-                    } else {
-                        AsyncContentView(style: .widget) {
-                            let range = calendarRange(containing: date)
-                            return try await SportsReservationStore.shared.getCalendar(
-                                venueID: venue.id,
-                                from: range.start,
-                                through: range.end
-                            )
-                        } content: { calendar in
-                            periodRows(for: calendar)
-                        }
-                        .id(bookingDateString(date) + calendarVersion.uuidString)
+                    AsyncContentView(style: .widget) {
+                        let range = calendarRange(containing: date)
+                        return try await SportsReservationStore.shared.getCalendar(
+                            venueID: venue.id,
+                            from: range.start,
+                            through: range.end
+                        )
+                    } content: { calendar in
+                        periodRows(for: calendar)
                     }
+                    .id(bookingDateString(date) + calendarVersion.uuidString)
                 }
             }
         }
@@ -377,8 +338,7 @@ private struct SportsVenueContent: View {
                     },
                     onShowReservations: {
                         presentedSheet = .reservationInfo(period, calendar)
-                    },
-                    showsReservationInfo: reservationInfoVisibilityOverrides[period.id]
+                    }
                 )
             }
         }
@@ -391,30 +351,13 @@ private struct BookingPeriodRow: View {
     let date: Date
     let onReserve: () -> Void
     let onShowReservations: () -> Void
-    private let showsReservationInfoOverride: Bool?
-
-    init(
-        period: BookingPeriod,
-        calendar: BookingCalendar,
-        date: Date,
-        onReserve: @escaping () -> Void,
-        onShowReservations: @escaping () -> Void,
-        showsReservationInfo: Bool? = nil
-    ) {
-        self.period = period
-        self.calendar = calendar
-        self.date = date
-        self.onReserve = onReserve
-        self.onShowReservations = onShowReservations
-        showsReservationInfoOverride = showsReservationInfo
-    }
 
     private var availableCount: Int {
         calendar.availableCourts(on: bookingDateString(date), periodID: period.id).count
     }
 
     private var showsReservationInfo: Bool {
-        showsReservationInfoOverride ?? (availableCount < calendar.courts.count)
+        availableCount < calendar.courts.count
     }
 
     var body: some View {
@@ -902,90 +845,4 @@ private func venueSystemImage(_ name: String) -> String {
 
 private func bookingLocalized(_ key: String.LocalizationValue) -> String {
     String(localized: key, bundle: .module)
-}
-
-private enum ReservationDemoData {
-    static let date = bookingCalendar.date(from: DateComponents(year: 2026, month: 9, day: 13))!
-
-    static let venue: BookingVenue = decode(
-        """
-        {
-          "id": 1001,
-          "name": "北区体育馆-羽毛球",
-          "icon": "",
-          "images": "",
-          "type": 1
-        }
-        """
-    )
-
-    static let detail: BookingVenueDetail = decode(
-        """
-        {
-          "id": 1001,
-          "name": "北区体育馆-羽毛球",
-          "type": 1,
-          "exclusive": false,
-          "is_group": true,
-          "usable": true,
-          "limit_info": "",
-          "config": {
-            "data_colle": [],
-            "introduction": {
-              "text": "北区体育馆位于北区学生公寓 73 号楼旁，设有标准与非标准羽毛球场。预约签到地点为一楼服务台。",
-              "label": "",
-              "enanle": true
-            },
-            "description": {
-              "text": "请在预约时段开始前到场签到；如无法到场，请及时取消预约。",
-              "label": "",
-              "enanle": true
-            },
-            "anti_bot": 0
-          },
-          "rule": []
-        }
-        """
-    )
-
-    /// Four states: full/info, full/no-info, available/info, and available/no-info.
-    static let reservationInfoVisibility: [Int: Bool] = [1: true, 2: false, 3: true]
-
-    static let calendar: BookingCalendar = decode(
-        """
-        {
-          "day": ["2026-09-13"],
-          "time": [
-            { "id": 1, "str_time": "08:00–09:00", "start_time": "08:00", "end_time": "09:00" },
-            { "id": 2, "str_time": "09:00–10:00", "start_time": "09:00", "end_time": "10:00" },
-            { "id": 3, "str_time": "10:00–11:00", "start_time": "10:00", "end_time": "11:00" },
-            { "id": 4, "str_time": "11:00–12:00", "start_time": "11:00", "end_time": "12:00" }
-          ],
-          "resource": [
-            { "id": 1, "name": "1号场地" },
-            { "id": 2, "name": "2号场地" }
-          ],
-          "data": {
-            "2026-09-13": {
-              "1": {
-                "1": { "status": 2, "total": 2, "num": 0 },
-                "2": { "status": 2, "total": 2, "num": 0 },
-                "3": { "status": 0, "total": 2, "num": 1 },
-                "4": { "status": 0, "total": 2, "num": 1 }
-              },
-              "2": {
-                "1": { "status": 2, "total": 2, "num": 0 },
-                "2": { "status": 2, "total": 2, "num": 0 },
-                "3": { "status": 2, "total": 2, "num": 0 },
-                "4": { "status": 0, "total": 2, "num": 1 }
-              }
-            }
-          }
-        }
-        """
-    )
-
-    private static func decode<T: Decodable>(_ json: String) -> T {
-        try! JSONDecoder().decode(T.self, from: Data(json.utf8))
-    }
 }
