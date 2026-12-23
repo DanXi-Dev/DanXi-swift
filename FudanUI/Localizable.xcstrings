@@ -3301,12 +3301,12 @@
         }
       }
     },
-    "Enter the key used for setup. The six-digit code won’t work." : {
+    "Enter the setup key or scan the QR code used to set up one-time passwords for your Fudan account." : {
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "请输入绑定时的密钥，六位动态口令不能用来导入。"
+            "value" : "输入在复旦账号安全页绑定动态口令时使用的密钥，或扫描对应的二维码。"
           }
         }
       }

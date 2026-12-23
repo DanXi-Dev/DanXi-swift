@@ -78,24 +78,19 @@ private struct OTPImportSection: View {
     @Binding var error: String?
     @State private var scanned = false
     @State private var scanning = false
+    @FocusState private var focused: Bool
+
+    // Match the diameter and spacing of SecureField’s body-size password dots.
+    @ScaledMetric(relativeTo: .body) private var dotSize: CGFloat = 7.33
 
     var body: some View {
         Section {
             VStack(alignment: .leading, spacing: 0) {
-                HStack {
-                    SecureField(String(localized: "Paste or enter your key", bundle: .module), text: Binding(get: { input }, set: { setInput($0) }))
-                        .textInputAutocapitalization(.never)
-                        .autocorrectionDisabled()
-                        .privacySensitive()
-                    PasteButton(payloadType: String.self) { values in
-                        if let value = values.first { setInput(value) }
-                    }
-                    .labelStyle(.titleOnly)
-                    .controlSize(.small)
-                }.frame(minHeight: 52)
+                keyEntry
+                    .disabled(scanning)
                 #if !targetEnvironment(macCatalyst)
                 if DataScannerViewController.isSupported {
-                    Divider()
+                    Divider().padding(.trailing, 8)
                     Button {
                         Task {
                             guard await AVCaptureDevice.requestAccess(for: .video), DataScannerViewController.isAvailable else {
@@ -115,12 +110,12 @@ private struct OTPImportSection: View {
                 }
                 #endif
             }
-            .listRowInsets(EdgeInsets(top: 0, leading: 16, bottom: 0, trailing: 16))
-        } header: { Text("Key", bundle: .module) } footer: {
+            .listRowInsets(EdgeInsets(top: 0, leading: 16, bottom: 0, trailing: 8))
+        } footer: {
             if scanned {
                 Label(String(localized: "QR code recognized", bundle: .module), systemImage: "checkmark.circle.fill").foregroundStyle(.green)
             } else {
-                Text("Enter the key used for setup. The six-digit code won’t work.", bundle: .module)
+                Text("Enter the setup key or scan the QR code used to set up one-time passwords for your Fudan account.", bundle: .module)
             }
         }
         #if !targetEnvironment(macCatalyst)
@@ -149,6 +144,49 @@ private struct OTPImportSection: View {
             }
         }
         #endif
+    }
+
+    private var keyEntry: some View {
+        let compact = !focused && !input.isEmpty
+        return HStack(spacing: 16) {
+            Image(systemName: "key.horizontal")
+                .foregroundStyle(.secondary)
+                .accessibilityHidden(true)
+            SecureField(String(localized: "Paste or enter your key", bundle: .module), text: Binding(get: { input }, set: setInput))
+                .focused($focused)
+                .textInputAutocapitalization(.never)
+                .autocorrectionDisabled()
+                .submitLabel(.done)
+                .foregroundStyle(compact ? Color.clear : .primary)
+                .overlay {
+                    if compact {
+                        GeometryReader { field in
+                            let step = dotSize * 1.4
+                            let count = min(input.count, Int(field.size.width / step))
+                            HStack(spacing: 0) {
+                                ForEach(0..<count, id: \.self) { _ in
+                                    Circle().frame(width: step, height: dotSize)
+                                }
+                            }
+                            .frame(maxHeight: .infinity)
+                        }
+                        .allowsHitTesting(false)
+                        .accessibilityHidden(true)
+                    }
+                }
+                .privacySensitive()
+            PasteButton(payloadType: String.self) { values in
+                guard let value = values.first else { return }
+                setInput(value)
+                focused = false
+            }
+            .labelStyle(.titleOnly)
+            .buttonBorderShape(.capsule)
+            .controlSize(.small)
+            .fixedSize()
+        }
+        .padding(.vertical, 8)
+        .frame(minHeight: 52)
     }
 
     private func setInput(_ value: String) {
