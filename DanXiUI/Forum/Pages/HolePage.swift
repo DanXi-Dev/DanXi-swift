@@ -114,6 +114,7 @@ struct HolePage: View {
                     proxy.scrollTo(id, anchor: .top)
                 }
             }
+            .modifier(HoleSearchableModifier(searchText: $model.searchText, isPresented: $model.isSearchPresented))
             .navigationTitle(String("#\(String(model.hole.id))"))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -305,6 +306,14 @@ struct HolePage: View {
                         Text("Filter Options", bundle: .module)
                     }
                     
+                    if #available(iOS 17.0, macOS 14.0, *) {
+                        Button {
+                            model.isSearchPresented = true
+                        } label: {
+                            Label(String(localized: "Search in Hole", bundle: .module), systemImage: "magnifyingglass")
+                        }
+                    }
+                    
                     AsyncButton {
                         try await withHaptics {
                             if !model.endReached {
@@ -425,6 +434,32 @@ struct HolePage: View {
             }
             .transition(.move(edge: .bottom).combined(with: .opacity))
             .padding(.horizontal, 18).padding(.bottom, 20)
+        }
+    }
+}
+
+private struct HoleSearchableModifier: ViewModifier {
+    @Binding var searchText: String
+    @Binding var isPresented: Bool
+    
+    func body(content: Content) -> some View {
+        if #available(iOS 17.0, macOS 14.0, *) {
+            content
+                .searchable(
+                    text: $searchText,
+                    isPresented: $isPresented,
+                    placement: .navigationBarDrawer(displayMode: .automatic),
+                    prompt: Text("Search in Hole", bundle: .module)
+                )
+                .fixSearchDismissal(isPresented: $isPresented)
+        } else {
+            content
+                .searchable(
+                    text: $searchText,
+                    placement: .navigationBarDrawer(displayMode: .automatic),
+                    prompt: Text("Search in Hole", bundle: .module)
+                )
+                .fixSearchDismissal()
         }
     }
 }

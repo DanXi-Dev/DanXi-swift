@@ -17,11 +17,18 @@ struct SubscriptionPage: View {
 private struct SubscriptionContent: View {
     @ObservedObject private var subscriptionStore = SubscriptionStore.shared
     @State private var subscriptions: [HolePresentation]
+    @State private var searchText = ""
     @State private var showAlert = false
     @State private var deleteError = ""
 
     init(_ subscriptions: [HolePresentation]) {
         self._subscriptions = State(initialValue: subscriptions)
+    }
+
+    private var filteredSubscriptions: [HolePresentation] {
+        let keyword = searchText.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !keyword.isEmpty else { return subscriptions }
+        return subscriptions.filter { $0.matchesSearch(keyword) }
     }
 
     private func unsubscribe(_ presentation: HolePresentation) {
@@ -46,7 +53,7 @@ private struct SubscriptionContent: View {
                     .foregroundColor(.secondary)
             } else {
                 ForumList {
-                    ForEach(subscriptions) { presentation in
+                    ForEach(filteredSubscriptions) { presentation in
                         Section {
                             HoleView(presentation: presentation)
                                 .swipeActions {
@@ -65,6 +72,8 @@ private struct SubscriptionContent: View {
                 }
             }
         }
+        .searchable(text: $searchText)
+        .fixSearchDismissal()
         .navigationTitle(String(localized: "Subscription List", bundle: .module))
         .navigationBarTitleDisplayMode(.inline)
     }

@@ -22,6 +22,7 @@ class HoleModel: ObservableObject {
         }
         self.floors = floorPresentations
         self.initialScroll = scrollTo
+        self.endReached = true
         self.isFavorite = FavoriteStore.shared.isFavorite(hole.id)
         self.subscribed = SubscriptionStore.shared.isSubscribed(hole.id)
         
@@ -96,7 +97,12 @@ class HoleModel: ObservableObject {
 
     @MainActor
     private func loadMoreFloors(checkForNewReplies: Bool) async throws {
-        guard !loading, checkForNewReplies || !endReached else { return }
+        guard !loading, !loadingAll, checkForNewReplies || !endReached else { return }
+        if !checkForNewReplies && (isSearchPresented || hasActiveSearch) {
+            loadingAll = true
+            try await loadAllFloors()
+            return
+        }
         loading = true
         defer { loading = false }
         
@@ -106,6 +112,9 @@ class HoleModel: ObservableObject {
             let previousRawCount = floors.count
             let newFloors = try await ForumAPI.listFloorsInHole(holeId: hole.id, startFloor: floors.count)
             try Task.checkCancellation()
+            if !checkForNewReplies && (endReached || loadingAll || isSearchPresented || hasActiveSearch) {
+                return
+            }
             if newFloors.isEmpty {
                 setEndReached(true)
                 return
@@ -118,8 +127,10 @@ class HoleModel: ObservableObject {
                 newPresentations.append(presentation)
             }
             insertFloors(floors: newPresentations)
-            endReached = false
             guard floors.count > previousRawCount else { throw ForumPaginationError.noProgress }
+            if filteredFloors.count > previousCount {
+                endReached = false
+            }
         }
     }
     
@@ -155,6 +166,15 @@ class HoleModel: ObservableObject {
         await setEndReached(true)
     }
     
+    @MainActor
+    private func loadAllFloorsForSearchIfNeeded() {
+        guard !endReached, !loadingAll else { return }
+        loadingAll = true
+        Task {
+            try? await loadAllFloors()
+        }
+    }
+    
     // MARK: - Floor Filtering
     
     enum FilterOptions: Hashable {
@@ -169,6 +189,37 @@ class HoleModel: ObservableObject {
         didSet {
             filterFloors()
         }
+    }
+    
+    @Published var searchText = "" {
+        didSet {
+            filterFloors()
+            if hasActiveSearch {
+                Task { @MainActor [weak self] in
+                    self?.loadAllFloorsForSearchIfNeeded()
+                }
+            }
+        }
+    }
+    
+    @Published var isSearchPresented = false {
+        didSet {
+            if isSearchPresented {
+                Task { @MainActor [weak self] in
+                    self?.loadAllFloorsForSearchIfNeeded()
+                }
+            } else if !searchText.isEmpty {
+                searchText = ""
+            }
+        }
+    }
+    
+    var trimmedSearchText: String {
+        searchText.trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+    
+    var hasActiveSearch: Bool {
+        !trimmedSearchText.isEmpty
     }
     
     @Published var filteredFloors: [FloorPresentation] = [] {
@@ -186,18 +237,29 @@ class HoleModel: ObservableObject {
     }
     
     private func filterFloors() {
+        let baseFloors: [FloorPresentation]
         switch filterOption {
         case .all:
-            filteredFloors = floors
+            baseFloors = floors
         case .posterOnly:
             let poster = floors.first?.floor.anonyname
-            filteredFloors = floors.filter { $0.floor.anonyname == poster }
+            baseFloors = floors.filter { $0.floor.anonyname == poster }
         case .user(let name):
-            filteredFloors = floors.filter { $0.floor.anonyname == name }
+            baseFloors = floors.filter { $0.floor.anonyname == name }
         case .conversation(let starting):
-            filteredFloors = traceConversation(startId: starting)
+            baseFloors = traceConversation(startId: starting)
         case .reply(let floorId):
-            filteredFloors = floors.filter { $0.replyTo == floorId || $0.floor.id == floorId }
+            baseFloors = floors.filter { $0.replyTo == floorId || $0.floor.id == floorId }
+        }
+        
+        let keyword = trimmedSearchText
+        if keyword.isEmpty {
+            filteredFloors = baseFloors
+        } else {
+            filteredFloors = baseFloors.filter { presentation in
+                presentation.floor.content.localizedCaseInsensitiveContains(keyword)
+                    || presentation.floor.anonyname.localizedCaseInsensitiveContains(keyword)
+            }
         }
     }
     
@@ -302,6 +364,12 @@ class HoleModel: ObservableObject {
                 needsDelay = true
             }
             
+            if hasActiveSearch && !filteredFloors.contains(where: { $0.floor.id == floorId }) {
+                searchText = ""
+                isSearchPresented = false
+                needsDelay = true
+            }
+            
             if presentation.floor.collapse && !detachedFoldedFloorIds.contains(floorId) {
                 detachedFoldedFloorIds.insert(floorId)
                 needsDelay = true
@@ -323,7 +391,7 @@ class HoleModel: ObservableObject {
     
     @MainActor
     func scrollToBottom() {
-        if let lastId = floors.last?.id {
+        if let lastId = filteredFloors.last?.id {
             scrollControl.send(lastId)
             targetFloorId = lastId
         }

@@ -5,22 +5,29 @@ struct BrowseHistoryPage: View {
     @Environment(\.calendar) private var calendar
     
     @ObservedObject private var historyStore = HistoryStore.shared
+    @State private var searchText = ""
     @State private var showConfirmation = false
+
+    private var filteredHistory: [ForumBrowseHistory] {
+        let keyword = searchText.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !keyword.isEmpty else { return historyStore.browseHistory }
+        return historyStore.browseHistory.filter { $0.matchesSearch(keyword) }
+    }
     
     private var todayHistory: [ForumBrowseHistory] {
-        historyStore.browseHistory.filter { history in
+        filteredHistory.filter { history in
             calendar.isDateInToday(history.lastBrowsed)
         }
     }
     
     private var yesterdayHistory: [ForumBrowseHistory] {
-        historyStore.browseHistory.filter { history in
+        filteredHistory.filter { history in
             calendar.isDateInYesterday(history.lastBrowsed)
         }
     }
     
     private var furtherHistory: [ForumBrowseHistory] {
-        historyStore.browseHistory.filter { history in
+        filteredHistory.filter { history in
             !calendar.isDateInToday(history.lastBrowsed) && !calendar.isDateInYesterday(history.lastBrowsed)
         }
     }
@@ -82,6 +89,8 @@ struct BrowseHistoryPage: View {
             }
         }
         .compactSectionSpacing(spacing: 8)
+        .searchable(text: $searchText)
+        .fixSearchDismissal()
         .navigationTitle(String(localized: "Recent Browsed", bundle: .module))
         .tint(.primary)
         .navigationBarTitleDisplayMode(.inline)
