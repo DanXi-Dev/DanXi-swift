@@ -13,14 +13,12 @@ actor SportsReservationSession {
     private static let origin = URL(string: "https://booking.fudan.edu.cn")!
     private var generation = UUID()
     private var credential: Credential?
-    private var prepared = false
     private var queue: Task<Void, Never>?
     private var jobs: [UUID: Task<(Data, URLResponse), Error>] = [:]
 
     func reset() {
         generation = UUID()
         credential = nil
-        prepared = false
         jobs.values.forEach { $0.cancel() }
     }
 
@@ -59,8 +57,10 @@ actor SportsReservationSession {
         }
         var request = original
         request.setValue(Self.userAgent, forHTTPHeaderField: "User-Agent")
-        let isRead = ["GET", "HEAD"].contains(request.httpMethod ?? "GET")
-        if !isRead && !prepared { try await bootstrap(epoch: epoch) }
+        let isRead = ["GET", "HEAD"].contains((request.httpMethod ?? "GET").uppercased())
+        // Refresh the gateway verification cookie before mutations, since reused cookies
+        // that still pass GETs can be rejected with an empty 400 on POST.
+        if !isRead { try await bootstrap(epoch: epoch) }
         var result = try await URLSession.campusSession.data(for: request)
         try check(epoch)
         if isChallenge(result) {
@@ -73,9 +73,6 @@ actor SportsReservationSession {
             result = try await URLSession.campusSession.data(for: request)
         }
         try check(epoch)
-        if let response = result.1 as? HTTPURLResponse {
-            prepared = (200...399).contains(response.statusCode)
-        }
         return result
     }
 
@@ -114,11 +111,9 @@ actor SportsReservationSession {
             guard let status = (result.1 as? HTTPURLResponse)?.statusCode, (200...299).contains(status) else {
                 throw CampusError.customError(message: "预约平台的访问验证失败")
             }
-            prepared = true
             return
         }
         try await solve(result.0, at: url, epoch: epoch)
-        prepared = true
     }
 
     private func solve(_ data: Data, at url: URL, epoch: UUID) async throws {
