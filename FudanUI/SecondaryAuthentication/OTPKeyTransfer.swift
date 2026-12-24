@@ -12,78 +12,83 @@ import VisionKit
 struct OTPImportView: View {
     let account: String
     let onBound: () -> Void
-    @State private var enrollment: OTPEnrollment?
+    @State private var challenge: (flow: OTPEnrollment, image: Data)?
     @State private var input = ""
-    @State private var captcha = ""
-    @State private var image: Data?
-    @State private var busy = false
-    @State private var error: String?
-
-    var body: some View {
-        Form {
-            Group {
-                OTPImportSection(input: $input, error: $error)
-                if let image {
-                    Section {
-                        NativeImage(data: image).frame(maxHeight: 70)
-                        TextField(String(localized: "Image Code", bundle: .module), text: $captcha)
-                            .autocorrectionDisabled()
-                    }
-                }
-            }.disabled(busy)
-            if busy { ProgressView() }
-            if let error { Text(error).foregroundStyle(.red) }
-        }
-        .navigationTitle(String(localized: "Import Existing Key", bundle: .module))
-        .navigationBarTitleDisplayMode(.inline)
-        .onChange(of: input) { _ in
-            image = nil
-            captcha = ""
-            enrollment = nil
-        }
-        .navigationBarBackButtonHidden(busy)
-        .interactiveDismissDisabled(busy)
-        .toolbar {
-            ToolbarItem(placement: .confirmationAction) {
-                Button(String(localized: "Save", bundle: .module), action: save).bold()
-                    .disabled(busy || input.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-                        || (image != nil && captcha.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty))
-            }
-        }
-    }
-
-    private func save() {
-        guard !busy else { return }
-        busy = true
-        error = nil
-        Task { @MainActor in
-            defer { busy = false }
-            do {
-                let flow = try enrollment ?? OTPEnrollment(account: account)
-                enrollment = flow
-                let answer = captcha.trimmingCharacters(in: .whitespacesAndNewlines)
-                captcha = ""
-                image = nil
-                image = try await flow.importKey(input, imageCode: answer)
-                if image == nil { onBound() }
-            } catch {
-                self.error = verificationErrorMessage(error)
-            }
-        }
-    }
-}
-
-private struct OTPImportSection: View {
-    @Binding var input: String
-    @Binding var error: String?
     @State private var scanned = false
     @State private var scanning = false
+    @State private var busy = false
+    @State private var error: String?
     @FocusState private var focused: Bool
 
     // Match the diameter and spacing of SecureField’s body-size password dots.
     @ScaledMetric(relativeTo: .body) private var dotSize: CGFloat = 7.33
 
     var body: some View {
+        Form {
+            keySection
+        }
+        .disabled(busy || challenge != nil)
+        .accessibilityHidden(challenge != nil)
+        .navigationTitle(String(localized: "Import Existing Key", bundle: .module))
+        .navigationBarTitleDisplayMode(.inline)
+        .overlay {
+            if let challenge {
+                OTPImageCodePrompt(image: challenge.image) { answer in
+                    self.challenge = nil
+                    if let answer { save(flow: challenge.flow, answer: answer) }
+                }
+            }
+        }
+        .alert(String(localized: "Error", bundle: .module), isPresented: Binding(
+            get: { error != nil }, set: { if !$0 { error = nil } }
+        )) {
+            Button(String(localized: "OK", bundle: .module), role: .cancel) {}
+        } message: {
+            Text(error ?? "")
+        }
+        #if !targetEnvironment(macCatalyst)
+        // Present from the form. Presenting from its section can dismiss the enclosing OTP sheet.
+        .fullScreenCover(isPresented: $scanning) {
+            OTPScanView { value in
+                guard scanning else { return }
+                setInput(value, scanned: true)
+            }
+        }
+        #endif
+        .navigationBarBackButtonHidden(busy || challenge != nil)
+        .interactiveDismissDisabled(busy || challenge != nil)
+        .toolbar {
+            ToolbarItem(placement: .confirmationAction) {
+                if busy {
+                    ProgressView()
+                } else {
+                    Button(String(localized: "Save", bundle: .module)) { save() }
+                        .bold()
+                        .disabled(challenge != nil || input.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                }
+            }
+        }
+    }
+
+    private func save(flow: OTPEnrollment? = nil, answer: String = "") {
+        guard !busy else { return }
+        busy = true
+        Task { @MainActor in
+            defer { busy = false }
+            do {
+                let enrollment = try flow ?? OTPEnrollment(account: account)
+                if let image = try await enrollment.importKey(input, imageCode: answer) {
+                    challenge = (enrollment, image)
+                } else {
+                    onBound()
+                }
+            } catch {
+                self.error = verificationErrorMessage(error)
+            }
+        }
+    }
+
+    private var keySection: some View {
         Section {
             VStack(alignment: .leading, spacing: 0) {
                 keyEntry
@@ -118,32 +123,6 @@ private struct OTPImportSection: View {
                 Text("Enter the setup key or scan the QR code used to set up one-time passwords for your Fudan account.", bundle: .module)
             }
         }
-        #if !targetEnvironment(macCatalyst)
-        .sheet(isPresented: $scanning) {
-            NavigationStack {
-                OTPScanner { value in
-                    guard scanning else { return }
-                    scanning = false
-                    guard let value else {
-                        error = String(localized: "Could not scan the QR code. Enter the key manually.", bundle: .module)
-                        return
-                    }
-                    do {
-                        _ = try OTPKey(value)
-                        setInput(value)
-                        scanned = true
-                    } catch { self.error = error.localizedDescription }
-                }
-                .navigationTitle(String(localized: "Scan QR Code", bundle: .module))
-                .navigationBarTitleDisplayMode(.inline)
-                .toolbar {
-                    ToolbarItem(placement: .cancellationAction) {
-                        Button(String(localized: "Cancel", bundle: .module)) { scanning = false }
-                    }
-                }
-            }
-        }
-        #endif
     }
 
     private var keyEntry: some View {
@@ -152,7 +131,7 @@ private struct OTPImportSection: View {
             Image(systemName: "key.horizontal")
                 .foregroundStyle(.secondary)
                 .accessibilityHidden(true)
-            SecureField(String(localized: "Paste or enter your key", bundle: .module), text: Binding(get: { input }, set: setInput))
+            SecureField(String(localized: "Paste or enter your key", bundle: .module), text: Binding(get: { input }, set: { setInput($0) }))
                 .focused($focused)
                 .textInputAutocapitalization(.never)
                 .autocorrectionDisabled()
@@ -189,14 +168,104 @@ private struct OTPImportSection: View {
         .frame(minHeight: 52)
     }
 
-    private func setInput(_ value: String) {
-        scanned = false
+    private func setInput(_ value: String, scanned: Bool = false) {
+        self.scanned = scanned
         error = nil
         input = value
     }
 }
 
+private struct OTPImageCodePrompt: View {
+    let image: Data
+    let finish: (String?) -> Void
+    @State private var code = ""
+    @FocusState private var focused: Bool
+
+    private var answer: String { code.trimmingCharacters(in: .whitespacesAndNewlines) }
+
+    var body: some View {
+        ZStack {
+            Color.black.opacity(0.4).ignoresSafeArea()
+            VStack(spacing: 16) {
+                Text("Image Code", bundle: .module).font(.headline)
+                NativeImage(data: image).frame(height: 54)
+                TextField(String(localized: "Image Code", bundle: .module), text: $code)
+                    .textFieldStyle(.roundedBorder)
+                    .textInputAutocapitalization(.characters)
+                    .autocorrectionDisabled()
+                    .focused($focused)
+                    .onSubmit { if !answer.isEmpty { finish(answer) } }
+                HStack {
+                    Button(role: .cancel) { finish(nil) } label: {
+                        Text("Cancel", bundle: .module).frame(maxWidth: .infinity)
+                    }
+                    .buttonStyle(.bordered)
+                    Button { finish(answer) } label: {
+                        Text("Verify", bundle: .module).frame(maxWidth: .infinity)
+                    }
+                    .buttonStyle(.borderedProminent)
+                    .disabled(answer.isEmpty)
+                }
+            }
+            .padding(20)
+            .frame(maxWidth: 320)
+            .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 24))
+            .padding(.horizontal)
+            .accessibilityAddTraits(.isModal)
+            .onAppear { focused = true }
+        }
+    }
+}
+
 #if !targetEnvironment(macCatalyst)
+private struct OTPScanView: View {
+    @Environment(\.dismiss) private var dismiss
+    @State private var scanError: String?
+    @State private var scanID = UUID()
+    let onRecognized: (String) -> Void
+
+    var body: some View {
+        NavigationStack {
+            OTPScanner(completion: handleScan)
+                .id(scanID)
+                .navigationTitle(String(localized: "Scan QR Code", bundle: .module))
+                .navigationBarTitleDisplayMode(.inline)
+                .toolbar {
+                    ToolbarItem(placement: .cancellationAction) {
+                        Button {
+                            dismiss()
+                        } label: {
+                            Label(String(localized: "Close", bundle: .module), systemImage: "xmark")
+                        }
+                        .labelStyle(.iconOnly)
+                    }
+                }
+        }
+        .alert(String(localized: "Error", bundle: .module), isPresented: Binding(
+            get: { scanError != nil }, set: { if !$0 { scanError = nil } }
+        )) {
+            Button(String(localized: "Close", bundle: .module), role: .cancel) { dismiss() }
+            Button(String(localized: "Scan Again", bundle: .module)) { scanID = UUID() }
+        } message: {
+            Text(scanError ?? "")
+        }
+    }
+
+    private func handleScan(_ value: String?) {
+        guard let value else {
+            scanError = String(localized: "Could not scan the QR code. Enter the key manually.", bundle: .module)
+            return
+        }
+        do {
+            _ = try OTPKey(value)
+            onRecognized(value)
+            dismiss()
+        } catch {
+            scanError = error.localizedDescription
+        }
+    }
+}
+
 private struct OTPScanner: UIViewControllerRepresentable {
     let completion: (String?) -> Void
 
@@ -207,6 +276,7 @@ private struct OTPScanner: UIViewControllerRepresentable {
         let coordinator = context.coordinator
         scanner.delegate = coordinator
         Task { @MainActor in
+            guard coordinator.completion != nil else { return }
             do { try scanner.startScanning() }
             catch { coordinator.finish(scanner, value: nil) }
         }
@@ -226,10 +296,8 @@ private struct OTPScanner: UIViewControllerRepresentable {
 
         func dataScanner(_ scanner: DataScannerViewController, didAdd items: [RecognizedItem], allItems: [RecognizedItem]) {
             for case .barcode(let item) in items {
-                if let value = item.payloadStringValue {
-                    finish(scanner, value: value)
-                    return
-                }
+                finish(scanner, value: item.payloadStringValue)
+                return
             }
         }
 
