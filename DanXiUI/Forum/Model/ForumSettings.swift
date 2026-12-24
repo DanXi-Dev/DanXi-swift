@@ -1,3 +1,4 @@
+import DanXiKit
 import SwiftUI
 import Utils
 
@@ -26,5 +27,15 @@ public class ForumSettings: ObservableObject {
             default: .fold
             }
         }
+    }
+}
+
+extension ForumSettings {
+    func isTagHidden(_ tagName: String) -> Bool {
+        blockedTags.contains(tagName) || (foldedContent == .hide && tagName.starts(with: "*"))
+    }
+    
+    func isHoleHidden(_ hole: Hole) -> Bool {
+        blockedHoles.contains(hole.id) || hole.tags.contains { isTagHidden($0.name) }
     }
 }

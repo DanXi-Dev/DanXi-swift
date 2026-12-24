@@ -16,6 +16,7 @@ struct SubscriptionPage: View {
 
 private struct SubscriptionContent: View {
     @ObservedObject private var subscriptionStore = SubscriptionStore.shared
+    @ObservedObject private var settings = ForumSettings.shared
     @State private var subscriptions: [HolePresentation]
     @State private var showAlert = false
     @State private var deleteError = ""
@@ -40,15 +41,17 @@ private struct SubscriptionContent: View {
     }
 
     var body: some View {
+        let visibleSubscriptions = settings.foldedContent == .hide ? subscriptions.filter { !$0.sensitive } : subscriptions
         Group {
-            if subscriptions.isEmpty {
+            if visibleSubscriptions.isEmpty {
                 Text("Empty Subscription List", bundle: .module)
                     .foregroundColor(.secondary)
             } else {
                 ForumList {
-                    ForEach(subscriptions) { presentation in
+                    ForEach(visibleSubscriptions) { presentation in
+                        let fold = settings.foldedContent == .fold && presentation.sensitive
                         Section {
-                            HoleView(presentation: presentation)
+                            HoleView(presentation: presentation, fold: fold)
                                 .swipeActions {
                                     Button(role: .destructive) {
                                         unsubscribe(presentation)

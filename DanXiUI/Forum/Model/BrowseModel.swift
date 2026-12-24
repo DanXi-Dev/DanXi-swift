@@ -112,29 +112,14 @@ class BrowseModel: ObservableObject {
     }
     
     private func filterAndConstructHoles(holes: [Hole]) -> [HolePresentation] {
-        holes.compactMap { hole in
-            let settings = ForumSettings.shared
-            
-            // filter for blocked tags
-            let tagsSet = Set(hole.tags.map(\.name))
-            let blockedSet = Set(settings.blockedTags)
-            if !blockedSet.intersection(tagsSet).isEmpty {
+        let settings = ForumSettings.shared
+        return holes.compactMap { hole in
+            if settings.isHoleHidden(hole) {
                 return nil
             }
             
             // filter pinned hole
             if browseOption == .division && division.pinned.map(\.id).contains(hole.id) {
-                return nil
-            }
-            
-            // filter tags with "*"
-            let hasSensitiveTag = hole.tags.contains(where: { $0.name.starts(with: "*") })
-            if hasSensitiveTag && settings.foldedContent == .hide {
-                return nil
-            }
-                        
-            // filter locally blocked holes
-            if settings.blockedHoles.contains(hole.id) {
                 return nil
             }
             

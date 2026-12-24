@@ -3514,6 +3514,16 @@
         }
       }
     },
+    "This tag has been blocked" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "该标签已被屏蔽"
+          }
+        }
+      }
+    },
     "This user has been warned with permenant ban notice" : {
       "localizations" : {
         "zh-Hans" : {
