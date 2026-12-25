@@ -76,7 +76,7 @@ public struct WrappingHStack: Layout {
 
         var width: CGFloat = rows.map { $0.width }.reduce(.zero) { max($0, $1) }
 
-        if !fitContentWidth, let proposalWidth = proposal.width {
+        if !fitContentWidth, let proposalWidth = proposal.width, proposalWidth.isFinite {
             width = max(width, proposalWidth)
         }
 
@@ -92,7 +92,8 @@ public struct WrappingHStack: Layout {
                               proposal: ProposedViewSize,
                               subviews: Subviews,
                               cache: inout Cache) {
-        let rows = arrangeRows(proposal: proposal, subviews: subviews, cache: &cache)
+        let layoutProposal = ProposedViewSize(width: bounds.width, height: proposal.height)
+        let rows = arrangeRows(proposal: layoutProposal, subviews: subviews, cache: &cache)
 
         let anchor = UnitPoint(alignment)
 
@@ -152,17 +153,23 @@ extension WrappingHStack {
             let strech = streches[index]
 
             if let strech = strech {
-                if currentX + strech + spacing > proposal.width ?? .infinity,
-                   !currentRow.elements.isEmpty {
-                    rows.append(currentRow)
-                    currentRow = Row()
-                    spacing = .zero
-                    currentX = .zero
+                if let proposalWidth = proposal.width, proposalWidth.isFinite {
+                    let effectiveStretch = min(strech, proposalWidth)
+                    if currentX + effectiveStretch + spacing > proposalWidth,
+                       !currentRow.elements.isEmpty {
+                        currentRow.width = currentX
+                        rows.append(currentRow)
+                        currentRow = Row()
+                        spacing = .zero
+                        currentX = .zero
+                    }
+                    let remain = max(.zero, proposalWidth - currentX - spacing)
+                    size.width = max(effectiveStretch, remain)
+                    currentRow.width = currentX + spacing + size.width
+                } else {
+                    size.width = max(strech, size.width)
+                    currentRow.width = currentX + spacing + size.width
                 }
-
-                currentRow.width = proposal.width ?? .infinity
-                let remain = currentRow.width - currentX - spacing
-                size.width = max(strech, remain)
                 currentRow.elements.append((index, size, currentX + spacing))
 
                 rows.append(currentRow)
@@ -173,16 +180,19 @@ extension WrappingHStack {
                 continue
             }
 
-            if currentX + size.width + spacing > proposal.width ?? .infinity,
-               !currentRow.elements.isEmpty {
-                currentRow.width = currentX
-                rows.append(currentRow)
-                currentRow = Row()
-                spacing = .zero
-                currentX = .zero
+            if let proposalWidth = proposal.width, proposalWidth.isFinite {
+                if currentX + size.width + spacing > proposalWidth,
+                   !currentRow.elements.isEmpty {
+                    currentRow.width = currentX
+                    rows.append(currentRow)
+                    currentRow = Row()
+                    spacing = .zero
+                    currentX = .zero
+                }
+                size.width = min(size.width, proposalWidth)
             }
 
-            currentRow.elements.append((index, sizes[index], currentX + spacing))
+            currentRow.elements.append((index, size, currentX + spacing))
             currentX += size.width + spacing
         }
 

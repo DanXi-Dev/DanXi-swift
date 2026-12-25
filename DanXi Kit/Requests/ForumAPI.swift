@@ -88,11 +88,16 @@ public enum ForumAPI {
     }
     
     public static func listHolesByTag(tagName: String, startTime: Date? = nil) async throws -> [Hole] {
-        var params = ["tag": tagName]
+        return try await listHolesByTags(tagNames: [tagName], startTime: startTime)
+    }
+    
+    public static func listHolesByTags(tagNames: [String], startTime: Date? = nil) async throws -> [Hole] {
+        guard !tagNames.isEmpty else { return [] }
+        var queryItems = tagNames.map { URLQueryItem(name: "tags", value: $0) }
         if let time = startTime {
-            params["start_time"] = time.ISO8601Format()
+            queryItems.append(URLQueryItem(name: "start_time", value: time.ISO8601Format()))
         }
-        return try await requestWithResponse("/holes", base: forumURL, params: params)
+        return try await requestWithResponse("/holes", base: forumURL, queryItems: queryItems)
     }
     
     public static func listMyHoles(startTime: Date? = nil) async throws -> [Hole] {

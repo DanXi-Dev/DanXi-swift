@@ -17,11 +17,18 @@ struct FavoritePage: View {
 private struct FavoritePageContent: View {
     @ObservedObject private var favoriteStore = FavoriteStore.shared
     @State private var favorites: [HolePresentation]
+    @State private var searchText = ""
     @State private var showAlert = false
     @State private var deleteError = ""
     
     init(_ favorites: [HolePresentation]) {
         self._favorites = State(initialValue: favorites)
+    }
+
+    private var filteredFavorites: [HolePresentation] {
+        let keyword = searchText.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !keyword.isEmpty else { return favorites }
+        return favorites.filter { $0.matchesSearch(keyword) }
     }
     
     private func removeFavorite(_ presentation: HolePresentation) {
@@ -47,7 +54,7 @@ private struct FavoritePageContent: View {
                     .foregroundColor(.secondary)
             } else {
                 ForumList {
-                    ForEach(favorites) { presentation in
+                    ForEach(filteredFavorites) { presentation in
                         Section {
                             HoleView(presentation: presentation)
                                 .swipeActions {
@@ -66,6 +73,8 @@ private struct FavoritePageContent: View {
                 }
             }
         }
+        .searchable(text: $searchText)
+        .fixSearchDismissal()
         .navigationTitle(String(localized: "Favorites", bundle: .module))
         .navigationBarTitleDisplayMode(.inline)
     }

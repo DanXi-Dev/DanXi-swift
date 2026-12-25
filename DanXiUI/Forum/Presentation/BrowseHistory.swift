@@ -16,5 +16,11 @@ struct ForumBrowseHistory: Identifiable, Hashable, Codable {
         self.content = hole.firstFloor.content
         self.lastBrowsed = Date.now
     }
+
+    func matchesSearch(_ keyword: String) -> Bool {
+        content.localizedCaseInsensitiveContains(keyword)
+            || tags.contains { $0.localizedCaseInsensitiveContains(keyword) }
+            || "#\(id)".localizedCaseInsensitiveContains(keyword)
+    }
 }
 
