@@ -41,7 +41,8 @@ public enum ConfigurationCenter {
         let decoder = JSONDecoder()
         decoder.keyDecodingStrategy = .convertFromSnakeCase
         let dateFormatter = DateFormatter()
-        dateFormatter.dateFormat = "YYYY-MM-dd"
+        dateFormatter.dateFormat = "yyyy-MM-dd"
+        dateFormatter.locale = Locale(identifier: "en_US_POSIX")
         decoder.dateDecodingStrategy = .formatted(dateFormatter)
         
         let configurationResponse = try decoder.decode(ConfigurationResponse.self, from: data)
