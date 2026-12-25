@@ -69,10 +69,13 @@ struct BrowsePage: View {
                     .cardAlignedRow()
                 }
                 
-                if model.browseOption == .division && !model.division.pinned.isEmpty {
-                    ForEach(model.division.pinned) { hole in
+                if model.browseOption == .division {
+                    let visiblePinned = model.division.pinned.filter { !settings.isHoleHidden($0) }
+                    ForEach(visiblePinned) { hole in
+                        let presentation = HolePresentation(hole: hole)
+                        let fold = settings.foldedContent == .fold && presentation.sensitive
                         forumSection {
-                            HoleView(presentation: HolePresentation(hole: hole), pinned: true, allowDrag: homeHoleAllowsDrag, rowInsets: homeHoleInsets)
+                            HoleView(presentation: presentation, fold: fold, pinned: true, allowDrag: homeHoleAllowsDrag, rowInsets: homeHoleInsets)
                                 .holeCard()
                         }
                     }
@@ -93,9 +96,19 @@ struct BrowsePage: View {
                     proxy.scrollTo("forum-top")
                 }
             }
-            .onChange(of: settings.blockedHoles) { blockedIds in
+            .onChange(of: settings.blockedHoles) { _ in
                 withAnimation {
-                    model.holes = model.holes.filter { !blockedIds.contains($0.id) }
+                    model.holes = model.holes.filter { !settings.isHoleHidden($0.hole) }
+                }
+            }
+            .onChange(of: settings.blockedTags) { _ in
+                withAnimation {
+                    model.holes = model.holes.filter { !settings.isHoleHidden($0.hole) }
+                }
+            }
+            .onChange(of: settings.foldedContent) { _ in
+                withAnimation {
+                    model.holes = model.holes.filter { !settings.isHoleHidden($0.hole) }
                 }
             }
         }
