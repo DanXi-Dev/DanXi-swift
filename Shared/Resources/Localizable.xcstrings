@@ -626,16 +626,6 @@
         }
       }
     },
-    "Set up Danta with my Fudan ID" : {
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "同步登录旦挞账户"
-          }
-        }
-      }
-    },
     "Use a different Danta account" : {
       "localizations" : {
         "zh-Hans" : {
@@ -656,22 +646,22 @@
         }
       }
     },
-    "After signing in to Fudan, use your campus email to sign in or create a Danta account." : {
+    "After signing in to Fudan, verify your campus email to create a Danta account, or sign in to an existing account." : {
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "登录校园账户后，用对应的校园邮箱登录旦挞。第一次使用时，可以用这个邮箱注册。"
+            "value" : "登录校园账户后，使用校园邮箱验证码注册旦挞账户；已有账户可以直接登录。"
           }
         }
       }
     },
-    "Sign in to Fudan first, then use another email to sign in or register. This won’t change the account linked to your Fudan ID." : {
+    "Sign in to Fudan first, then use another email to register or sign in." : {
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "先登录校园账户，再用其他邮箱登录或注册旦挞。原有的账户关联不会改变。"
+            "value" : "先登录校园账户，再用其他邮箱注册或登录旦挞。"
           }
         }
       }
@@ -686,12 +676,12 @@
         }
       }
     },
-    "Choose how to sign in to Danta" : {
+    "Other sign-in options" : {
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "选择旦挞账户的登录方式"
+            "value" : "其他登录选项"
           }
         }
       }

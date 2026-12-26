@@ -11,6 +11,7 @@ public struct AuthenticationSheet: View {
     @State private var showRegistration: Bool
     private let style: SheetStyle
     private let campusID: String?
+    private let registerFirst: Bool
     private let onSuccess: (() async -> Void)?
     private let skip: (() -> Void)?
 
@@ -18,6 +19,7 @@ public struct AuthenticationSheet: View {
                 onSuccess: (() async -> Void)? = nil, skip: (() -> Void)? = nil) {
         self.style = style
         self.campusID = campusID
+        self.registerFirst = createAccount
         self.onSuccess = onSuccess
         self.skip = skip
         _showRegistration = State(initialValue: createAccount)
@@ -27,14 +29,27 @@ public struct AuthenticationSheet: View {
     public var body: some View {
         if style == .independent {
             NavigationStack {
-                login.toolbar {
+                accountPage.toolbar {
                     ToolbarItem(placement: .cancellationAction) {
                         Button(String(localized: "Cancel", bundle: .module)) { dismiss() }
                     }
                 }
             }
         } else {
+            accountPage
+        }
+    }
+
+    @ViewBuilder private var accountPage: some View {
+        if registerFirst && showRegistration {
+            RegisterSheet(type: .register, email: model.email, campusID: campusID, onSuccess: finish,
+                          onSwitchToLogin: { showRegistration = false }, skip: skip)
+        } else if registerFirst {
             login
+        } else {
+            login.navigationDestination(isPresented: $showRegistration) {
+                RegisterSheet(type: .register, email: model.email, campusID: campusID, onSuccess: finish)
+            }
         }
     }
 
@@ -85,9 +100,6 @@ public struct AuthenticationSheet: View {
                         .frame(minHeight: 44)
                 }
             }
-        }
-        .navigationDestination(isPresented: $showRegistration) {
-            RegisterSheet(type: .register, email: model.email, campusID: campusID, onSuccess: finish)
         }
     }
 

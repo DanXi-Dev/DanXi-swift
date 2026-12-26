@@ -6,36 +6,21 @@ import SwiftUI
 import UserNotifications
 import ViewUtils
 
-enum OOBEAccountLookup {
-    enum Result {
-        case authenticated(Token)
-        case unregistered
-        case manual
-    }
-
-    static func resolve(verifiedCampusID: String) async -> Result {
-        // TODO: Integrate App Attest and server-side UIS/account ownership verification.
-        // Only a server-issued session may sign in an existing account. Never infer
-        // ownership or registration status from the ID or the suggested email.
-        .manual
-    }
-}
-
 struct OOBESheet: View {
     private enum Step {
         case campus
         case resumeCommunity
-        case community(campusID: String?, create: Bool)
+        case community(campusID: String?)
         case notifications
     }
 
     private enum Choice: CaseIterable, Identifiable {
-        case automatic, other, campusOnly
+        case campusEmail, other, campusOnly
         var id: Self { self }
 
         var label: LocalizedStringKey {
             switch self {
-            case .automatic: "Set up Danta with my Fudan ID"
+            case .campusEmail: "Use campus email"
             case .other: "Use a different Danta account"
             case .campusOnly: "Sign in to Fudan only"
             }
@@ -43,7 +28,7 @@ struct OOBESheet: View {
 
         var confirmationLabel: LocalizedStringKey {
             switch self {
-            case .automatic: "Use campus email"
+            case .campusEmail: "Use campus email"
             case .other: "Use another account"
             case .campusOnly: "Use Fudan only"
             }
@@ -51,8 +36,8 @@ struct OOBESheet: View {
 
         var explanation: LocalizedStringKey {
             switch self {
-            case .automatic: "After signing in to Fudan, use your campus email to sign in or create a Danta account."
-            case .other: "Sign in to Fudan first, then use another email to sign in or register. This won’t change the account linked to your Fudan ID."
+            case .campusEmail: "After signing in to Fudan, verify your campus email to create a Danta account, or sign in to an existing account."
+            case .other: "Sign in to Fudan first, then use another email to register or sign in."
             case .campusOnly: "You can use campus services and your calendar. To open the forum or course reviews, sign in to Danta later in Settings."
             }
         }
@@ -64,7 +49,7 @@ struct OOBESheet: View {
     }
 
     @State private var step: Step
-    @State private var choice = Choice.automatic
+    @State private var choice = Choice.campusEmail
     @State private var confirmation: Confirmation?
     @State private var communityOnly = false
     @State private var requestingNotifications = false
@@ -73,11 +58,11 @@ struct OOBESheet: View {
 
     init(complete: @escaping (AppScreen) -> Void) {
         self.complete = complete
-        // A saved campus login may not have been verified. Never auto-match on resume.
+        // A saved campus login does not establish a Danta account session.
         if CommunityModel.shared.loggedIn {
             _step = State(initialValue: .resumeCommunity)
         } else if CampusModel.shared.loggedIn {
-            _step = State(initialValue: .community(campusID: nil, create: false))
+            _step = State(initialValue: .community(campusID: nil))
         } else {
             _step = State(initialValue: .campus)
         }
@@ -98,9 +83,9 @@ struct OOBESheet: View {
                         AuthenticationSheet(style: .subpage, onSuccess: communitySignedIn)
                     }
                 }
-            case .community(let campusID, let create):
+            case .community(let campusID):
                 NavigationStack {
-                    AuthenticationSheet(style: .subpage, campusID: campusID, createAccount: create,
+                    AuthenticationSheet(style: .subpage, campusID: campusID, createAccount: true,
                                         onSuccess: communitySignedIn, skip: finish)
                 }
             case .resumeCommunity:
@@ -128,25 +113,19 @@ struct OOBESheet: View {
                         }
                     }
                 }
-            } label: {
-                HStack(spacing: 4) {
-                    Text(choice.label)
-                    Image(systemName: "chevron.up.chevron.down").imageScale(.small)
+                Button(String(localized: "Sign in to Danta only")) {
+                    confirmation = .communityOnly
                 }
-                .font(.footnote)
-                .foregroundStyle(Color(uiColor: .secondaryLabel))
-                .frame(minHeight: 44)
+            } label: {
+                Text("Other sign-in options")
+                    .font(.footnote)
+                    .foregroundStyle(Color(uiColor: .secondaryLabel))
+                    .frame(minHeight: 44)
+                    .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
             .menuOrder(.fixed)
-            .accessibilityHint(Text("Choose how to sign in to Danta"))
-            Button {
-                confirmation = .communityOnly
-            } label: {
-                Text("Sign in to Danta only")
-                    .frame(minHeight: 44, alignment: .top)
-                    .contentShape(Rectangle())
-            }
+            .accessibilityValue(Text(choice.label))
             Text("By continuing, you agree to the [Terms of Use](https://danxi.fduhole.com/doc/app-terms-and-condition) and [Privacy Policy](https://danxi.fduhole.com/doc/app-privacy).")
                 .font(.footnote)
                 .foregroundStyle(.secondary)
@@ -170,19 +149,7 @@ struct OOBESheet: View {
 
     private func campusSignedIn(_ verifiedID: String?) async {
         guard choice != .campusOnly, !CommunityModel.shared.loggedIn else { return finish() }
-        guard choice == .automatic, let verifiedID else {
-            step = .community(campusID: nil, create: false)
-            return
-        }
-        switch await OOBEAccountLookup.resolve(verifiedCampusID: verifiedID) {
-        case .authenticated(let token):
-            await CommunityModel.shared.setToken(token: token)
-            await communitySignedIn()
-        case .unregistered:
-            step = .community(campusID: verifiedID, create: true)
-        case .manual:
-            step = .community(campusID: verifiedID, create: false)
-        }
+        step = .community(campusID: choice == .campusEmail ? verifiedID : nil)
     }
 
     private func communitySignedIn() async {

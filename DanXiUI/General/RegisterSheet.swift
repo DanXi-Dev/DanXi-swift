@@ -21,11 +21,16 @@ struct RegisterSheet: View {
     let type: SheetType
     let campusID: String?
     let onSuccess: (() async -> Void)?
+    let onSwitchToLogin: (() -> Void)?
+    let skip: (() -> Void)?
 
-    init(type: SheetType, email: String = "", campusID: String? = nil, onSuccess: (() async -> Void)? = nil) {
+    init(type: SheetType, email: String = "", campusID: String? = nil, onSuccess: (() async -> Void)? = nil,
+         onSwitchToLogin: (() -> Void)? = nil, skip: (() -> Void)? = nil) {
         self.type = type
         self.campusID = campusID
         self.onSuccess = onSuccess
+        self.onSwitchToLogin = onSwitchToLogin
+        self.skip = skip
         _email = State(initialValue: email)
         if let campusID, email.hasPrefix("\(campusID)@") {
             _domain = State(initialValue: String(email.dropFirst(campusID.count + 1)))
@@ -90,6 +95,24 @@ struct RegisterSheet: View {
                 }
             }
             .multilineTextAlignment(.trailing)
+        } secondary: {
+            if let onSwitchToLogin {
+                Button {
+                    focus = nil
+                    onSwitchToLogin()
+                } label: {
+                    Text("Already have an account? Sign in", bundle: .module).frame(minHeight: 44)
+                }
+                .disabled(sending)
+            }
+            if let skip {
+                Button(action: skip) {
+                    Text("Continue with Fudan only", bundle: .module)
+                        .foregroundStyle(Color(uiColor: .secondaryLabel))
+                        .frame(minHeight: 44)
+                }
+                .disabled(sending)
+            }
         }
         .onChange(of: address) { _ in
             recipient = nil
