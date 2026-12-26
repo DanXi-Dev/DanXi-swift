@@ -330,6 +330,7 @@ private struct FloorActions: View {
                 .imageScale(.large)
                 .font(.body)
         }
+        .tint(nil) // Keep the scroll fix's clear tint from hiding menu item icons.
         .keepMenuLabelInRow()
         .foregroundColor(.secondary)
     }
