@@ -117,6 +117,7 @@ struct ClassroomPage: View {
             Text(verbatim: "张江校区").tag(Building.z)
             Text(verbatim: "枫林校区").tag(Building.f)
         }
+        .keepMenuLabelInRow()
     }
 }
 

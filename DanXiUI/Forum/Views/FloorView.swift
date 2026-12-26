@@ -329,8 +329,9 @@ private struct FloorActions: View {
                 .symbolRenderingMode(.hierarchical)
                 .imageScale(.large)
                 .font(.body)
-                .foregroundColor(.secondary)
         }
+        .keepMenuLabelInRow()
+        .foregroundColor(.secondary)
     }
 }
 
