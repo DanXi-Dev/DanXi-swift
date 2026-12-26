@@ -42,6 +42,7 @@ struct PostSheet: View {
                         Text(division.name).tag(division.id)
                     }
                 }
+                .keepMenuLabelInRow()
                 .labelStyle(.titleOnly)
             }
             

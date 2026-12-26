@@ -76,6 +76,7 @@ struct LibraryRequestSheet: View {
                                 Text(location.name).tag(location.code)
                             }
                         }
+                        .keepMenuLabelInRow()
                     }
                     DatePicker(
                         String(localized: "Expected Pickup Date", bundle: .module),

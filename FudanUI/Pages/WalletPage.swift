@@ -141,6 +141,7 @@ private struct WalletPageContent: View {
             } label: {
                 Text("Cash flow", bundle: .module)
             }
+            .keepMenuLabelInRow()
         } header: {
             Text("Filters", bundle: .module)
         }

@@ -240,6 +240,7 @@ fileprivate struct SemesterPicker: View {
                         }
                     }
                 }
+                .keepMenuLabelInRow()
                 .foregroundColor(.primary)
                 
                 Spacer()

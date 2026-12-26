@@ -162,6 +162,7 @@ fileprivate struct ReviewFilter: View {
                             .tag(teacher)
                     }
                 }
+                .keepMenuLabelInRow()
             } label: {
                 Label(String(localized: "Professors", bundle: .module), systemImage: "line.3.horizontal.decrease.circle")
                     .foregroundColor(.secondary)
@@ -177,6 +178,7 @@ fileprivate struct ReviewFilter: View {
                             .tag(semester)
                     }
                 }
+                .keepMenuLabelInRow()
             } label: {
                 Label(String(localized: "Semester", bundle: .module), systemImage: "line.3.horizontal.decrease.circle")
                     .foregroundColor(.secondary)
