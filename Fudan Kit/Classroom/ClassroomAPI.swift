@@ -12,7 +12,7 @@ public enum ClassroomAPI {
         let day = query.date.formatted(
             Date.ISO8601FormatStyle(timeZone: ClassroomDates.calendar.timeZone).year().month().day()
         )
-        var components = URLComponents(string: "https://webvpn.fudan.edu.cn/http/77726476706e69737468656265737421a1a70fca737e39032e46df/")!
+        var components = URLComponents(string: "https://webvpn.fudan.edu.cn/https/77726476706e69737468656265737421a1a70fca737e39032e46df/")!
         components.queryItems = [
             URLQueryItem(name: "b", value: query.building.rawValue),
             URLQueryItem(name: "c", value: ""),
