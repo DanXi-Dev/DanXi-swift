@@ -8,6 +8,8 @@ packages:
 settings:
   SWIFT_VERSION: "5.0"
   CODE_SIGNING_ALLOWED: NO
+  PRODUCT_NAME: "$(TARGET_NAME)"
+  PRODUCT_MODULE_NAME: "$(TARGET_NAME)"
 targets:
   HoleScrollCheck:
     type: application
@@ -16,6 +18,7 @@ targets:
       - package: DanXiUI
     sources:
       - main.swift
+      - ../../DanXiUI/Forum/Views/HoleScrollView.swift
       - ../../View Utils/Async/AsyncCollection.swift
       - ../../View Utils/Async/AsyncStyles.swift
       - ../../View Utils/Async/CollectionLoader.swift

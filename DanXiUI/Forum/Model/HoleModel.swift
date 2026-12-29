@@ -321,14 +321,6 @@ class HoleModel: ObservableObject {
         }
     }
     
-    @MainActor
-    func scrollToBottom() {
-        if let lastId = floors.last?.id {
-            scrollControl.send(lastId)
-            targetFloorId = lastId
-        }
-    }
-    
     // MARK: - Subscription
     
     @Published var subscribed: Bool
