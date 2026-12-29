@@ -1,9 +1,15 @@
 import Foundation
 
 extension JSONDecoder {
-    static let defaultDecoder = {
+    static var defaultDecoder: JSONDecoder {
         let decoder = JSONDecoder()
         decoder.keyDecodingStrategy = .convertFromSnakeCase
+        // Reuse both formats within a response without sharing mutable state across requests.
+        let seconds = ISO8601DateFormatter()
+        seconds.formatOptions = [.withTimeZone, .withInternetDateTime]
+        let fractional = ISO8601DateFormatter()
+        fractional.formatOptions = [.withTimeZone, .withFractionalSeconds, .withInternetDateTime]
+
         decoder.dateDecodingStrategy = .custom { decoder in
             let container = try decoder.singleValueContainer()
             let dateString = try container.decode(String.self)
@@ -17,12 +23,7 @@ extension JSONDecoder {
                 iso8601TimeString.append("+00:00") // add timezone manually
             }
             
-            let formatter = ISO8601DateFormatter()
-            if iso8601TimeString.contains(".") {
-                formatter.formatOptions = [.withTimeZone, .withFractionalSeconds, .withInternetDateTime]
-            } else {
-                formatter.formatOptions = [.withTimeZone, .withInternetDateTime]
-            }
+            let formatter = iso8601TimeString.contains(".") ? fractional : seconds
             if let date = formatter.date(from: iso8601TimeString) {
                 return date
             }
@@ -30,5 +31,5 @@ extension JSONDecoder {
             throw DecodingError.dataCorruptedError(in: container, debugDescription: "Cannot decode date string \(dateString)")
         }
         return decoder
-    }()
+    }
 }

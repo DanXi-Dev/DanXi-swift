@@ -46,10 +46,11 @@ func convertInlineImages(content: String) -> String {
     return modifiedContent
 }
 
+private let deepQuoteRegex = try? NSRegularExpression(pattern: "^(>){4,}")
+
 /// This is a temporary fix for issue #201 by removing deep quotes
 func temporaryFixForContentOverflow(_ content: String) -> String {
-    let pattern = "^(>){4,}"
-    guard let regex = try? NSRegularExpression(pattern: pattern, options: []) else {
+    guard let regex = deepQuoteRegex else {
         return content
     }
     let lines = content.components(separatedBy: "\n")
@@ -82,15 +83,15 @@ func parseFloorContent(content: String, mentions: [Mention], floors: [Floor]) ->
         // match
         if match.prefix == "##" { // floor match
             let floorId = Int(match.id)
-            if let floor = floors.filter({ $0.id == floorId }).first {
+            if let floor = floors.first(where: { $0.id == floorId }) {
                 count += 1
                 sections.append(.localMention(floor))
-            } else if let mention = mentions.filter({ $0.floorId == floorId }).first {
+            } else if let mention = mentions.first(where: { $0.floorId == floorId }) {
                 count += 1
                 sections.append(.remoteMention(mention))
             }
         } else if let holeId = Int(match.id) { // hole match
-            if let mention = mentions.filter({ $0.holeId == holeId }).first {
+            if let mention = mentions.first(where: { $0.holeId == holeId }) {
                 count += 1
                 sections.append(.remoteMention(mention))
             }
@@ -105,7 +106,8 @@ func parseFloorContent(content: String, mentions: [Mention], floors: [Floor]) ->
 }
 
 func parseFloorImageURLs(content: String) -> [URL] {
-    guard let attributed = try? AttributedString(markdown: content) else {
+    guard content.utf8.contains(UInt8(ascii: "!")),
+          let attributed = try? AttributedString(markdown: content) else {
         return []
     }
     var imageURLs: [URL] = []
