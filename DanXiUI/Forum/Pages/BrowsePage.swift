@@ -101,7 +101,7 @@ struct BrowsePage: View {
         }
         .watermark()
         .animation(.default, value: model.division)
-        .navigationTitle(model.browseOption == .division ? model.division.name : String(localized: "Forum", bundle: .module))
+        .navigationTitle(model.browseOption == .division ? model.division.name : String(localized: "Sitewide", bundle: .module))
         .refreshable {
             try? await withHaptics(success: false) {
                 try await model.refresh()
@@ -245,15 +245,12 @@ struct BrowsePage: View {
         }
         .pickerStyle(.menu)
 
-        Picker(selection: $model.browseOption) {
-            Text("Division", bundle: .module)
-                .tag(BrowseModel.BrowseOption.division)
-            Text("Sitewide", bundle: .module)
-                .tag(BrowseModel.BrowseOption.sitewide)
-        } label: {
-            Label(String(localized: "Browse Options", bundle: .module), systemImage: "rectangle.3.group")
+        Toggle(isOn: Binding(
+            get: { model.browseOption == .sitewide },
+            set: { model.browseOption = $0 ? .sitewide : .division }
+        )) {
+            Label(String(localized: "Sitewide", bundle: .module), systemImage: "globe")
         }
-        .pickerStyle(.menu)
         
         Button {
             showDatePicker = true
