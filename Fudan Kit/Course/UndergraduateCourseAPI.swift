@@ -71,70 +71,259 @@ public enum UndergraduateCourseAPI {
     /// Extract semester start dates from HTML page
     /// - Parameter html: HTML string containing JavaScript with semester data
     /// - Returns: Dictionary mapping semester ID to start date
-    private static func extractSemesterStartDates(from html: String) -> [Int: Date] {
-        let pattern = #/var\s+semesters\s*=\s*JSON\.parse\s*\(\s*'([\s\S]*?)'\s*\)/#
+    static func extractSemesterStartDates(from html: String) -> [Int: Date] {
+        var dateMap: [Int: Date] = [:]
 
-        guard let match = html.firstMatch(of: pattern) else {
-            return [:]
-        }
-
-        let jsonString = String(match.1)
-
-        func parseJSONData(_ data: Data) -> [Int: Date] {
-            do {
-                let decoder = JSONDecoder()
-                let dateFormatter = DateFormatter()
-                dateFormatter.dateFormat = "yyyy-MM-dd"
-                dateFormatter.locale = Locale(identifier: "en_US_POSIX")
-                dateFormatter.timeZone = TimeZone(secondsFromGMT: 0)
-                decoder.dateDecodingStrategy = .formatted(dateFormatter)
-
-                let semesters = try decoder.decode([SemesterData].self, from: data)
-                var dateMap: [Int: Date] = [:]
-                for semester in semesters {
-                    if let id = semester.id, let startDate = semester.startDate {
-                        // fdjwgl returns the Sunday before the first teaching week; adjust +1 day.
-                        dateMap[id] = Calendar.current.date(byAdding: .day, value: 1, to: startDate) ?? startDate
-                    }
-                }
-                return dateMap
-            } catch {
-                print("Error parsing semester JSON: \(error)")
-                return [:]
+        for candidate in extractSemesterJSONCandidates(from: html) {
+            let parsed = parseSemesterStartDates(from: candidate)
+            for (id, date) in parsed where dateMap[id] == nil {
+                dateMap[id] = date
             }
         }
 
-        if let data = jsonString.data(using: .utf8),
-           (try? JSONSerialization.jsonObject(with: data)) != nil {
-            return parseJSONData(data)
+        return dateMap
+    }
+
+    private static func extractSemesterJSONCandidates(from html: String) -> [String] {
+        var candidates: [String] = []
+
+        // Match `semesters = JSON.parse('...')` or `JSON.parse("...")` with optional var/let/const.
+        let jsonParsePattern = #/(?:(?:var|let|const)\s+)?\bsemesters\s*=\s*JSON\.parse\s*\(\s*/#
+        for match in html.matches(of: jsonParsePattern) {
+            if let literal = extractJSStringLiteral(from: html, startingAt: match.range.upperBound) {
+                candidates.append(literal)
+            }
         }
-        var unescapedString = jsonString
 
-        unescapedString = unescapedString.replacingOccurrences(of: #"\\\""#, with: #"\""#)
-        unescapedString = unescapedString.replacingOccurrences(of: #"\\n"#, with: "\n")
-        unescapedString = unescapedString.replacingOccurrences(of: #"\\r"#, with: "\r")
-        unescapedString = unescapedString.replacingOccurrences(of: #"\\t"#, with: "\t")
+        // Fallback: direct JS/JSON array assignment `semesters = [...]`.
+        let arrayPattern = #/(?:(?:var|let|const)\s+)?\bsemesters\s*=\s*(?=\[)/#
+        for match in html.matches(of: arrayPattern) {
+            if let arrayLiteral = extractBalancedJSONArray(from: html, startingAt: match.range.upperBound) {
+                candidates.append(arrayLiteral)
+            }
+        }
 
-        unescapedString = unescapedString.replacingOccurrences(of: #"\""#, with: #"""#)
-        unescapedString = unescapedString.replacingOccurrences(of: #"\\"#, with: #""#)
-        unescapedString = unescapedString.replacingOccurrences(of: #"\/"#, with: #"/"#)
+        return candidates
+    }
 
-        if let data = unescapedString.data(using: .utf8),
-           (try? JSONSerialization.jsonObject(with: data)) != nil {
-            return parseJSONData(data)
+    /// Extract the contents of a single- or double-quoted JS string literal starting at `index`,
+    /// respecting backslash escapes so `\'` or `\"` inside the string does not truncate it.
+    private static func extractJSStringLiteral(from text: String, startingAt start: String.Index) -> String? {
+        guard start < text.endIndex else { return nil }
+        let quote = text[start]
+        guard quote == "'" || quote == "\"" else { return nil }
+
+        var index = text.index(after: start)
+        let contentStart = index
+        var escaping = false
+
+        while index < text.endIndex {
+            let ch = text[index]
+            if escaping {
+                escaping = false
+            } else if ch == "\\" {
+                escaping = true
+            } else if ch == quote {
+                return String(text[contentStart..<index])
+            }
+            index = text.index(after: index)
+        }
+
+        return nil
+    }
+
+    /// Extract a balanced `[...]` JSON/JS array literal starting at `start`, skipping brackets inside strings.
+    private static func extractBalancedJSONArray(from text: String, startingAt start: String.Index) -> String? {
+        guard start < text.endIndex, text[start] == "[" else { return nil }
+
+        var index = start
+        var depth = 0
+        var activeQuote: Character? = nil
+        var escaping = false
+
+        while index < text.endIndex {
+            let ch = text[index]
+            if let quote = activeQuote {
+                if escaping {
+                    escaping = false
+                } else if ch == "\\" {
+                    escaping = true
+                } else if ch == quote {
+                    activeQuote = nil
+                }
+            } else {
+                if ch == "\"" || ch == "'" {
+                    activeQuote = ch
+                } else if ch == "[" {
+                    depth += 1
+                } else if ch == "]" {
+                    depth -= 1
+                    if depth == 0 {
+                        let end = text.index(after: index)
+                        return String(text[start..<end])
+                    }
+                }
+            }
+            index = text.index(after: index)
+        }
+
+        return nil
+    }
+
+    /// Single-pass JS string literal unescaper so `\\"` becomes `\"` rather than being destroyed
+    /// by chained replacements, and `\'` / `\/` / `\uXXXX` / `\xXX` are decoded cleanly.
+    private static func unescapeJSStringLiteral(_ input: String) -> String {
+        var result = String()
+        result.reserveCapacity(input.count)
+
+        var index = input.startIndex
+        while index < input.endIndex {
+            let ch = input[index]
+            guard ch == "\\" else {
+                result.append(ch)
+                index = input.index(after: index)
+                continue
+            }
+
+            let nextIndex = input.index(after: index)
+            guard nextIndex < input.endIndex else {
+                result.append(ch)
+                break
+            }
+
+            let escaped = input[nextIndex]
+            switch escaped {
+            case "\\":
+                result.append("\\")
+                index = input.index(after: nextIndex)
+            case "'":
+                result.append("'")
+                index = input.index(after: nextIndex)
+            case "\"":
+                result.append("\"")
+                index = input.index(after: nextIndex)
+            case "/":
+                result.append("/")
+                index = input.index(after: nextIndex)
+            case "n":
+                result.append("\n")
+                index = input.index(after: nextIndex)
+            case "r":
+                result.append("\r")
+                index = input.index(after: nextIndex)
+            case "t":
+                result.append("\t")
+                index = input.index(after: nextIndex)
+            case "b":
+                result.append("\u{0008}")
+                index = input.index(after: nextIndex)
+            case "f":
+                result.append("\u{000C}")
+                index = input.index(after: nextIndex)
+            case "u":
+                let hexStart = input.index(after: nextIndex)
+                if let hexEnd = input.index(hexStart, offsetBy: 4, limitedBy: input.endIndex),
+                   let value = UInt32(input[hexStart..<hexEnd], radix: 16),
+                   let scalar = UnicodeScalar(value) {
+                    result.append(Character(scalar))
+                    index = hexEnd
+                } else {
+                    result.append("\\u")
+                    index = hexStart
+                }
+            case "x":
+                let hexStart = input.index(after: nextIndex)
+                if let hexEnd = input.index(hexStart, offsetBy: 2, limitedBy: input.endIndex),
+                   let value = UInt32(input[hexStart..<hexEnd], radix: 16),
+                   let scalar = UnicodeScalar(value) {
+                    result.append(Character(scalar))
+                    index = hexEnd
+                } else {
+                    result.append("\\x")
+                    index = hexStart
+                }
+            default:
+                result.append(escaped)
+                index = input.index(after: nextIndex)
+            }
+        }
+
+        return result
+    }
+
+    private static func parseSemesterStartDates(from rawJSON: String) -> [Int: Date] {
+        let candidates = [rawJSON, unescapeJSStringLiteral(rawJSON)]
+
+        for candidate in candidates {
+            guard let data = candidate.data(using: .utf8),
+                  let array = try? JSONSerialization.jsonObject(with: data) as? [[String: Any]] else {
+                continue
+            }
+
+            var dateMap: [Int: Date] = [:]
+            for item in array {
+                guard let id = parseSemesterID(item["id"]),
+                      let rawStartDate = parseSemesterStartDate(item["startDate"]) else {
+                    continue
+                }
+                // fdjwgl returns the Sunday before the first teaching week; adjust +1 day.
+                dateMap[id] = Calendar.current.date(byAdding: .day, value: 1, to: rawStartDate) ?? rawStartDate
+            }
+            return dateMap
         }
 
         return [:]
     }
 
-    private struct SemesterData: Decodable {
-        let id: Int?
-        let startDate: Date?
-
-        enum CodingKeys: String, CodingKey {
-            case id
-            case startDate
+    private static func parseSemesterID(_ value: Any?) -> Int? {
+        if let intValue = value as? Int {
+            return intValue
         }
+        if let number = value as? NSNumber, CFGetTypeID(number) != CFBooleanGetTypeID() {
+            return number.intValue
+        }
+        if let string = value as? String {
+            return Int(string.trimmingCharacters(in: .whitespacesAndNewlines))
+        }
+        return nil
+    }
+
+    private static func parseSemesterStartDate(_ value: Any?) -> Date? {
+        let localCalendar = Calendar.current
+
+        if let string = value as? String {
+            let trimmed = string.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard let match = trimmed.firstMatch(of: #/^(\d{4})-(\d{2})-(\d{2})/#),
+                  let year = Int(match.1),
+                  let month = Int(match.2),
+                  let day = Int(match.3) else {
+                return nil
+            }
+            var components = DateComponents()
+            components.year = year
+            components.month = month
+            components.day = day
+            guard let date = localCalendar.date(from: components) else {
+                return nil
+            }
+            let verified = localCalendar.dateComponents([.year, .month, .day], from: date)
+            guard verified.year == year, verified.month == month, verified.day == day else {
+                return nil
+            }
+            return date
+        }
+
+        if let number = value as? NSNumber, CFGetTypeID(number) != CFBooleanGetTypeID() {
+            let raw = number.doubleValue
+            let seconds = abs(raw) > 10_000_000_000 ? raw / 1000.0 : raw
+            let instant = Date(timeIntervalSince1970: seconds)
+            var shanghaiCalendar = Calendar(identifier: .gregorian)
+            shanghaiCalendar.timeZone = TimeZone(identifier: "Asia/Shanghai") ?? .current
+            let ymd = shanghaiCalendar.dateComponents([.year, .month, .day], from: instant)
+            return localCalendar.date(from: ymd)
+        }
+
+        return nil
     }
 
 

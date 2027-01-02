@@ -37,7 +37,10 @@ public class CampusModel: ObservableObject {
             BusStore.shared,
             SportStore.shared,
             SportsReservationStore.shared,
-            ClassroomStore.shared
+            ClassroomStore.shared,
+            UndergraduateCourseStore.shared,
+            GraduateCourseStore.shared,
+            SemesterStartDateStore.shared
         ]
     }
     
