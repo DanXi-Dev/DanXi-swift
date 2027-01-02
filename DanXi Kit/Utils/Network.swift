@@ -13,11 +13,15 @@ private func constructBaseURL(key: String, defaultURL: String) -> URL {
     }
 }
 
-func requestWithData(_ path: String, base: URL, protected: Bool = true, params: [String: String]? = nil, payload: [String: Any]? = nil, method: String? = nil) async throws -> Data {
+func requestWithData(_ path: String, base: URL, protected: Bool = true, params: [String: String]? = nil, queryItems: [URLQueryItem]? = nil, payload: [String: Any]? = nil, method: String? = nil) async throws -> Data {
     var url = base.appendingPathComponent(path)
-    if let params {
+    var mergedQueryItems = params?.map { URLQueryItem(name: $0.key, value: $0.value) } ?? []
+    if let queryItems {
+        mergedQueryItems.append(contentsOf: queryItems)
+    }
+    if !mergedQueryItems.isEmpty {
         var components = URLComponents(url: url, resolvingAgainstBaseURL: false)!
-        components.queryItems = params.map { URLQueryItem(name: $0.key, value: $0.value) }
+        components.queryItems = mergedQueryItems
         components.percentEncodedQuery = components.percentEncodedQuery?.replacingOccurrences(of: "+", with: "%2B") // URLComponents won't encode plus sign, it should be manually encoded.
         url = components.url!
     }
@@ -62,8 +66,8 @@ func requestWithData(_ path: String, base: URL, protected: Bool = true, params: 
 ///   - payload: JSON payload
 ///   - method: HTTP method. If not provided, it will be set to GET, if not payload is provided, it will be set to POST
 /// - Returns: Decoded JSON response
-func requestWithResponse<T: Decodable>(_ path: String, base: URL, protected: Bool = true, params: [String: String]? = nil, payload: [String: Any]? = nil, method: String? = nil) async throws -> T {
-    let data = try await requestWithData(path, base: base, protected: protected, params: params, payload: payload, method: method)
+func requestWithResponse<T: Decodable>(_ path: String, base: URL, protected: Bool = true, params: [String: String]? = nil, queryItems: [URLQueryItem]? = nil, payload: [String: Any]? = nil, method: String? = nil) async throws -> T {
+    let data = try await requestWithData(path, base: base, protected: protected, params: params, queryItems: queryItems, payload: payload, method: method)
     return try JSONDecoder.defaultDecoder.decode(T.self, from: data)
 }
 
@@ -75,8 +79,8 @@ func requestWithResponse<T: Decodable>(_ path: String, base: URL, protected: Boo
 ///   - params: URL queries
 ///   - payload: JSON payload
 ///   - method: HTTP method. If not provided, it will be set to GET, if not payload is provided, it will be set to POST
-func requestWithoutResponse(_ path: String, base: URL, protected: Bool = true, params: [String: String]? = nil, payload: [String: Any]? = nil, method: String? = nil) async throws {
-    _ = try await requestWithData(path, base: base, protected: protected, params: params, payload: payload, method: method)
+func requestWithoutResponse(_ path: String, base: URL, protected: Bool = true, params: [String: String]? = nil, queryItems: [URLQueryItem]? = nil, payload: [String: Any]? = nil, method: String? = nil) async throws {
+    _ = try await requestWithData(path, base: base, protected: protected, params: params, queryItems: queryItems, payload: payload, method: method)
 }
 
 struct HTTPError: Error {

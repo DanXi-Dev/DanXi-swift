@@ -3073,6 +3073,16 @@
         }
       }
     },
+    "Search in Hole" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "楼内查找"
+          }
+        }
+      }
+    },
     "Search in Tags" : {
       "localizations" : {
         "zh-Hans" : {

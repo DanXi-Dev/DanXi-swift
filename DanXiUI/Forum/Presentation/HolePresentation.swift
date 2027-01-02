@@ -25,4 +25,10 @@ struct HolePresentation: Identifiable {
         self.sensitive = hole.tags.filter { $0.name.hasPrefix("*") }.count > 0
         self.prefetch = hole.prefetch.enumerated().map { FloorPresentation(floor: $1, storey: $0 + 1, floors: hole.prefetch)}
     }
+
+    func matchesSearch(_ keyword: String) -> Bool {
+        hole.firstFloor.content.localizedCaseInsensitiveContains(keyword)
+            || hole.tags.contains { $0.name.localizedCaseInsensitiveContains(keyword) }
+            || "#\(hole.id)".localizedCaseInsensitiveContains(keyword)
+    }
 }
