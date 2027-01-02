@@ -44,6 +44,7 @@ public class CampusModel: ObservableObject {
     private static func resetSessions() async {
         await WebVPNManager.shared.reset()
         await Authenticator.shared.resetLoginStatus()
+        await SportsReservationSession.shared.reset()
     }
 
     public func login(username: String, password: String, challenge: AuthenticationAPI.CaptchaChallenge? = nil, verifyCode: String = "") async throws {

@@ -19,7 +19,7 @@ let package = Package(
         .package(path: "../Utils"),
     ],
     targets: [
-        .regexTarget(name: "FudanKit", dependencies: ["SwiftSoup", "Utils", "KeychainAccess", "SwiftyJSON", "SwiftyRSA"], path: ".", resources: [.process("Localizable.xcstrings")]),
+        .regexTarget(name: "FudanKit", dependencies: ["SwiftSoup", "Utils", "KeychainAccess", "SwiftyJSON", "SwiftyRSA"], path: ".", resources: [.process("Localizable.xcstrings"), .copy("Reservation/BookingChallengeEnvironment.js")]),
     ]
 )
 

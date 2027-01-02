@@ -22,6 +22,10 @@ public enum SportsReservationAPI {
         return components.url!
     }()
 
+    private static let transport: AuthenticationAPI.RequestTransport = { request in
+        try await SportsReservationSession.shared.data(for: request)
+    }
+
     // MARK: - Read APIs
 
     public static func webReservationURL(venueID: Int) -> URL {
@@ -41,7 +45,7 @@ public enum SportsReservationAPI {
             referer: sportsPageURL
         )
         request.setValue("image/*", forHTTPHeaderField: "Accept")
-        let (data, response) = try await URLSession.campusSession.data(for: request)
+        let (data, response) = try await SportsReservationSession.shared.data(for: request)
         try validateHTTPResponse(response)
         guard !data.isEmpty,
               let response = response as? HTTPURLResponse,
@@ -354,7 +358,8 @@ public enum SportsReservationAPI {
     private static func send<Response: Decodable>(_ request: URLRequest) async throws -> Response {
         var (data, response) = try await Authenticator.shared.authenticateRequest(
             request: request,
-            loginURL: loginURL
+            loginURL: loginURL,
+            transport: transport
         )
         try validateHTTPResponse(response)
 
@@ -363,7 +368,8 @@ public enum SportsReservationAPI {
             (data, response) = try await Authenticator.shared.authenticateRequest(
                 request: request,
                 loginURL: loginURL,
-                forceRelogin: true
+                forceRelogin: true,
+                transport: transport
             )
             try validateHTTPResponse(response)
             envelope = try decodeEnvelope(data)
