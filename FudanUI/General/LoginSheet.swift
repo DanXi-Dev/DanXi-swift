@@ -67,6 +67,7 @@ public struct LoginSheet: View {
                         Text("Graduate", bundle: .module).tag(StudentType.grad)
                         Text("Staff", bundle: .module).tag(StudentType.staff)
                     }
+                    .keepMenuLabelInRow()
                 }
                 LabeledEntry(String(localized: "Fudan.ID", bundle: .module)) {
                     TextField(String(localized: "Fudan.ID", bundle: .module), text: $username)

@@ -36,6 +36,7 @@ struct DivisionSheet: View {
                             .tag(division.id)
                     }
                 }
+                .keepMenuLabelInRow()
             }
             .onChange(of: divisionId) { id in
                 if let division = divisionStore.divisions.filter({ $0.id == id }).first {

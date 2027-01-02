@@ -1,4 +1,5 @@
 import SwiftUI
+import ViewUtils
 import FudanKit
 
 public struct CampusSettingsView: View {
@@ -16,6 +17,7 @@ public struct CampusSettingsView: View {
                 } label: {
                     Label(String(localized: "Student Type", bundle: .module), systemImage: "person.text.rectangle")
                 }
+                .keepMenuLabelInRow()
                 #if os(iOS)
                 if let username = CredentialStore.shared.credential?.username {
                     OTPEnrollmentButton(account: username).id(username)

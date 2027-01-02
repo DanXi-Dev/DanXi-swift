@@ -1,5 +1,6 @@
 #if os(iOS)
 import SwiftUI
+import ViewUtils
 import ImageIO
 import FudanKit
 
@@ -25,6 +26,7 @@ public struct SecondaryAuthenticationView: View {
                     Picker(String(localized: "Verification Method", bundle: .module), selection: $model.method) {
                         ForEach(model.challenge.methods) { method in Text(method.title).tag(method) }
                     }
+                    .keepMenuLabelInRow()
                     .disabled(model.busy && model.method != .qr)
                 } footer: {
                     Text("Once verified, you won’t need to verify again until your session expires.", bundle: .module)

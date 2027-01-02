@@ -78,6 +78,7 @@ private struct SportsVenueList: View {
                         Text(verbatim: campus.name).tag(Optional(campus.id))
                     }
                 }
+                .keepMenuLabelInRow()
                 ForEach(campusFilter.choices) { filter in
                     Picker(filter.name, selection: Binding(
                         get: { selectedChoices[filter.id] ?? "" },
@@ -94,6 +95,7 @@ private struct SportsVenueList: View {
                             Text(verbatim: option.name).tag(option.id)
                         }
                     }
+                    .keepMenuLabelInRow()
                 }
             } header: {
                 Text("Filters", bundle: .module)

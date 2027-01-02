@@ -44,6 +44,7 @@ struct CurriculumPostSheet: View {
                 } label: {
                     Text("Select Course", bundle: .module)
                 }
+                .keepMenuLabelInRow()
             }
             
             Section {

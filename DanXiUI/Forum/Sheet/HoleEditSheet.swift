@@ -36,6 +36,7 @@ struct HoleEditSheet: View {
                             .tag(division.id)
                     }
                 }
+                .keepMenuLabelInRow()
             }
             
             TagEditor($tags, maxSize: 5)
