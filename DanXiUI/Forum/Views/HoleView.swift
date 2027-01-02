@@ -54,6 +54,7 @@ struct HoleView: View {
                 fullContent
             }
         }
+        .id(fold)
         .listRowInsets(rowInsets)
     }
     

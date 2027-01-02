@@ -16,6 +16,7 @@ struct FavoritePage: View {
 
 private struct FavoritePageContent: View {
     @ObservedObject private var favoriteStore = FavoriteStore.shared
+    @ObservedObject private var settings = ForumSettings.shared
     @State private var favorites: [HolePresentation]
     @State private var showAlert = false
     @State private var deleteError = ""
@@ -41,15 +42,17 @@ private struct FavoritePageContent: View {
     
     
     var body: some View {
+        let visibleFavorites = settings.foldedContent == .hide ? favorites.filter { !$0.sensitive } : favorites
         Group {
-            if favorites.isEmpty {
+            if visibleFavorites.isEmpty {
                 Text("Empty Favorites List", bundle: .module)
                     .foregroundColor(.secondary)
             } else {
                 ForumList {
-                    ForEach(favorites) { presentation in
+                    ForEach(visibleFavorites) { presentation in
+                        let fold = settings.foldedContent == .fold && presentation.sensitive
                         Section {
-                            HoleView(presentation: presentation)
+                            HoleView(presentation: presentation, fold: fold)
                                 .swipeActions {
                                     Button(role: .destructive) {
                                         removeFavorite(presentation)
