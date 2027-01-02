@@ -3,28 +3,41 @@ import DanXiKit
 
 struct SimpleFloorView: View {
     let floor: Floor
+    var compact = false
+    @Environment(\.dynamicTypeSize) private var typeSize
     
     var body: some View {
         VStack(alignment: .leading, spacing: 5.0) {
-            PosterView(name: floor.anonyname, isPoster: false)
+            let poster = PosterView(name: floor.anonyname, isPoster: false)
+            if compact && !typeSize.isAccessibilitySize {
+                HStack(alignment: .firstTextBaseline) {
+                    poster
+                    Spacer()
+                    metadata
+                }
+            } else {
+                poster
+            }
             Text(inlineAttributed(floor.content))
                 .font(.callout)
                 .foregroundColor(floor.deleted ? .secondary : .primary)
                 .multilineTextAlignment(.leading)
                 .lineLimit(6)
-            bottom
+            if !compact || typeSize.isAccessibilitySize {
+                metadata
+            }
         }
         .listRowInsets(EdgeInsets(top: 11, leading: 11, bottom: 11, trailing: 11))
     }
     
-    private var bottom: some View {
+    private var metadata: some View {
         HStack {
             Text(verbatim: "##\(String(floor.id))")
-            Spacer()
+            if !compact || typeSize.isAccessibilitySize { Spacer() }
             Text(floor.timeCreated.autoFormatted())
         }
         .font(.caption)
-        .foregroundColor(.separator)
+        .foregroundColor(compact ? .secondary : .separator)
     }
 }
 

@@ -7,7 +7,8 @@ struct SearchPage: View {
     @EnvironmentObject private var navigator: AppNavigator
     
     var body: some View {
-        ForumList {
+        List {
+            SearchFilterBar()
             if !model.history.isEmpty && model.searchText.isEmpty {
                 searchHistory
             }
@@ -41,6 +42,8 @@ struct SearchPage: View {
             .listRowBackground(Color.clear)
             #endif
         }
+        .listStyle(.plain)
+        .scrollDismissesKeyboard(.interactively)
         .onReceive(model.navigationPublisher) { loader in
             navigator.pushDetail(value: loader, replace: true)
         }
@@ -50,26 +53,30 @@ struct SearchPage: View {
     private var searchHistory: some View {
         HStack {
             Text("Recent Search", bundle: .module)
+                .font(.headline)
             Spacer()
             Button {
                 model.clearHistory()
             } label: {
                 Text("Clear History", bundle: .module)
+                    .font(.subheadline)
             }
             .buttonStyle(.borderless)
             .foregroundColor(.accentColor)
         }
-        .font(.callout)
-        .bold()
         .listRowSeparator(.hidden)
-        .listRowBackground(Color.clear)
-        
+
         ForEach(model.history, id: \.self) { history in
             Button {
                 model.searchText = history
             } label: {
-                Text(history)
-                    .foregroundColor(.primary)
+                HStack(spacing: 12) {
+                    Image(systemName: "clock")
+                        .foregroundColor(.secondary)
+                    Text(history)
+                        .foregroundColor(.primary)
+                        .lineLimit(2)
+                }
             }
             .swipeActions {
                 Button(role: .destructive) {
@@ -79,24 +86,83 @@ struct SearchPage: View {
                 }
             }
         }
-        .listRowBackground(Color.clear)
     }
 }
 
 struct SearchResultPage: View {
     @EnvironmentObject private var model: SearchModel
-    
+    @State private var refreshID = UUID()
+
     var body: some View {
         List {
-            AsyncCollection { floors in
-                try await ForumAPI.searchFloor(keyword: model.searchText, accurate: model.scope == .accurate, offset: floors.count)
-            } content: { floor in
+            SearchFilterBar()
+            SearchResults(query: model.query)
+                .id(model.query)
+                .id(refreshID)
+        }
+        .refreshable { refreshID = UUID() }
+        .listStyle(.plain)
+        .watermark()
+    }
+}
+
+private struct SearchResults: View {
+    let query: FloorSearchQuery
+    @State private var floors: [Floor] = []
+    @State private var cursor: String?
+    @State private var needsRefresh = false
+
+    var body: some View {
+        if floors.isEmpty && cursor == "" {
+            VStack(spacing: 12) {
+                Image(systemName: "magnifyingglass")
+                    .font(.largeTitle)
+                    .foregroundStyle(.secondary)
+                Text("No matching floors", bundle: .module)
+                    .font(.headline)
+                Text("Try a different keyword or adjust the filters.", bundle: .module)
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
+            }
+            .multilineTextAlignment(.center)
+            .frame(maxWidth: .infinity)
+            .padding(.vertical, 48)
+            .listRowSeparator(.hidden)
+        } else {
+            AsyncCollection(floors, endReached: cursor == "" || needsRefresh, action: loadMore) { floor in
                 DetailLink(value: HoleLoader(floor)) {
-                    SimpleFloorView(floor: floor)
+                    SimpleFloorView(floor: floor, compact: true)
                 }
             }
+            if needsRefresh {
+                Text("Search expired. Pull down to refresh.", bundle: .module)
+                    .foregroundStyle(.secondary)
+            }
         }
-        .listStyle(.inset)
-        .watermark()
+    }
+
+    @MainActor
+    private func loadMore() async throws {
+        var seen = Set(floors.map(\.id))
+        var visited = Set<String>()
+        // Permission filtering can yield empty pages with a valid continuation.
+        repeat {
+            if let cursor { visited.insert(cursor) }
+            let page: FloorSearchPage
+            do {
+                page = try await ForumAPI.searchFloors(query, cursor: cursor)
+            } catch FloorSearchError.invalidCursor {
+                needsRefresh = true
+                return
+            }
+            try Task.checkCancellation()
+            guard !visited.contains(page.nextCursor) else { throw ForumPaginationError.noProgress }
+            cursor = page.nextCursor
+            let newFloors = page.items.filter { seen.insert($0.id).inserted }
+            if !newFloors.isEmpty {
+                floors.append(contentsOf: newFloors)
+                return
+            }
+        } while cursor != ""
     }
 }
