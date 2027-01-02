@@ -37,7 +37,15 @@ struct ScrollSample: Equatable { let offset: CGFloat; let height: CGFloat; let v
 struct FixtureStack<Content: View>: View {
     @ViewBuilder var content: () -> Content
     var body: some View {
-        if ProcessInfo.processInfo.arguments.contains("--eager") {
+        if CommandLine.arguments.contains("--tall") {
+            // Reproduce a first post many screens taller than the typical reply.
+            VStack(spacing: 8) {
+                LazyVStack(spacing: 8) {
+                    Text("Long first post").frame(height: 9200)
+                }
+                LazyVStack(spacing: 8, content: content)
+            }
+        } else if ProcessInfo.processInfo.arguments.contains("--eager") {
             VStack(spacing: 8, content: content)
         } else if ProcessInfo.processInfo.arguments.contains("--targets") {
             LazyVStack(spacing: 8, content: content).scrollTargetLayout()
@@ -47,20 +55,25 @@ struct FixtureStack<Content: View>: View {
     }
 }
 struct HoleFixture: View {
-    let floors = (0..<47).map(Floor.init)
+    @State private var bottomRequest = 0
+    @State private var floors = (0..<47).map(Floor.init)
     @State private var samples: [[String: Double]] = []
     @State private var began = false
     @State private var ended = false
     @State private var endChecks = 0
     @State private var completedScrolls = 0
     @State private var sizeChanges = 0
+    private var replies: [Floor] {
+        CommandLine.arguments.contains("--tall") ? Array(floors.dropFirst()) : floors
+    }
+
     var body: some View {
         NavigationStack {
             ScrollViewReader { reader in
-                ScrollView {
+                HoleScrollView(bottomRequest: bottomRequest) {
                     FixtureStack {
                         Group {
-                            AsyncCollection(floors, endReached: ended, showsEndDivider: true, endRefreshAction: {
+                            AsyncCollection(replies, endReached: ended, showsEndDivider: true, endRefreshAction: {
                                 endChecks += 1
                                 print("END_CHECK: \(endChecks)")
                                 try await Task.sleep(for: .milliseconds(150))
@@ -71,6 +84,7 @@ struct HoleFixture: View {
                                         Text("示例回复 \(floor.id + 1)").font(.subheadline.bold()).foregroundStyle(.blue)
                                         CustomMarkdown(.init(String(repeating: "这是一条用于测试滚动的示例回复。", count: floor.id % 7 + 1) + "\n\n> 引用回复 **包含 Markdown**\n\n最后一行内容。"))
                                         Text("\(floor.id + 1)F").font(.footnote).foregroundStyle(.secondary)
+                                            .accessibilityIdentifier("floor-\(floor.id + 1)")
                                     }
                                     .frame(maxWidth: .infinity, alignment: .leading)
                                     .padding(.horizontal,12).padding(.vertical,6)
@@ -102,6 +116,7 @@ struct HoleFixture: View {
                     }
                 }
                 .task {
+                    guard !CommandLine.arguments.contains("--jump") else { return }
                     try? await Task.sleep(for:.milliseconds(300))
                     for _ in 0..<8 {
                         reader.scrollTo(46,anchor:.bottom)
@@ -110,6 +125,15 @@ struct HoleFixture: View {
                     try? await Task.sleep(for:.seconds(1))
                     began = true
                     print("END_BOUNDARY_TEST_READY")
+                }
+            }
+            .toolbar {
+                if CommandLine.arguments.contains("--jump") {
+                    Button("Jump") {
+                        floors = (0..<2000).map(Floor.init)
+                        ended = true
+                        bottomRequest += 1
+                    }
                 }
             }
             .background(ScrollDriver())

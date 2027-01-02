@@ -1,5 +1,28 @@
 import XCTest
 final class TouchTests: XCTestCase {
+    func testJumpToBottom() {
+        checkJumpToBottom()
+    }
+
+    func testJumpPastTallFirstPost() {
+        checkJumpToBottom(extraArguments: ["--tall"])
+    }
+
+    private func checkJumpToBottom(extraArguments: [String] = []) {
+        let app = XCUIApplication()
+        app.launchArguments = ["--touch", "--jump"] + extraArguments
+        app.launch()
+        let jump = app.buttons["Jump"]
+        XCTAssertTrue(jump.waitForExistence(timeout: 10))
+        jump.tap()
+        let last = app.staticTexts["floor-2000"]
+        // An estimated content offset at the end can still leave a blank viewport.
+        XCTAssertTrue(last.wait(for: \.isHittable, toEqual: true, timeout: 5))
+        let shot = XCTAttachment(screenshot: app.screenshot())
+        shot.lifetime = .keepAlways
+        add(shot)
+    }
+
     func testBounce() throws {
         let app = XCUIApplication()
         app.launchArguments = ["--touch"] + (ProcessInfo.processInfo.environment["FIXTURE_VARIANT"].map { [$0] } ?? [])

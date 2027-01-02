@@ -4,6 +4,8 @@ import TipKit
 import ViewUtils
 
 struct HolePage: View {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var bottomRequest = 0
     @StateObject private var model: HoleModel
     @ObservedObject private var profileStore = ProfileStore.shared
     @available(iOS 17.0, *)
@@ -29,60 +31,33 @@ struct HolePage: View {
             HolePageSheets {
                 // Use ScrollView and LazyVStack instead of ForumList to fix overflow problem,
                 // see https://github.com/DanXi-Dev/DanXi-swift/pull/313.
-                ScrollView {
-                    LazyVStack(spacing: 8) {
-                        // On older platform, adjusting list section spacing will hide section header
-                        // due to implementation of compactSectionSpacing.
-                        Group {
-                            if #unavailable(iOS 17) {
-                                header
-                                    .listRowBackground(Color.clear)
+                floorScrollView(proxy: proxy) {
+                    VStack(spacing: 8) {
+                        if #unavailable(iOS 17) {
+                            header
+                                .listRowBackground(Color.clear)
+                        }
+
+                        // An image-heavy first post can be many screens tall. Keep
+                        // its height out of the lazy estimate for the replies (#670).
+                        if let first = model.filteredSegments.first {
+                            LazyVStack(spacing: 8) {
+                                segmentView(first)
+                                    .padding(.vertical, 1.8)
                             }
-                            
-                            AsyncCollection(model.filteredSegments, endReached: model.endReached, showsEndDivider: true, endRefreshAction: model.checkForNewReplies, action: model.loadMoreFloors) { segment in
-                                switch segment {
-                                case .floor(let presentation):
-                                    // A single lazy child per floor keeps scroll geometry
-                                    // stable; empty Section headers/footers are unnecessary here.
-                                    VStack(alignment: .leading, spacing: 8) {
-                                        if #available(iOS 17, *) {
-                                            if presentation.id == model.floors.first?.id {
-                                                header
-                                            }
-                                        }
-                                        FloorView(presentation: presentation)
-                                    }
-                                    .id(presentation.id)
-                                    .onDisappear {
-                                        if presentation.id == model.targetFloorId {
-                                            model.targetFloorVisibility = false
-                                        }
-                                    }
-                                case .folded(let presentations):
-                                    FoldedView {
-                                        MultipleFoldedFloorView(presentations: presentations)
-                                    } content: {
-                                        ForEach(presentations) { presentation in
-                                            FloorView(presentation: presentation)
-                                                .id(presentation.id)
-                                        }
-                                    }
-                                    .listRowInsets(.zero)
-                                    .onDisappear {
-                                        for presentation in presentations {
-                                            if presentation.id == model.targetFloorId {
-                                                model.targetFloorVisibility = false
-                                            }
-                                        }
-                                    }
-                                }
+                        }
+
+                        LazyVStack(spacing: 8) {
+                            AsyncCollection(Array(model.filteredSegments.dropFirst()),
+                                            endReached: model.endReached, showsEndDivider: true,
+                                            endRefreshAction: model.checkForNewReplies,
+                                            action: model.loadMoreFloors) { segment in
+                                segmentView(segment)
                             }
                             .padding(.vertical, 1.8)
+                            // Work around lazy stack animation glitches on iOS 16.
+                            .transformEffect(.identity)
                         }
-                        // To get rid of the animation bug in LazyVStack,
-                        // same as .geometryGroup() but available in iOS 16.
-                        // See https://stackoverflow.com/questions/78209143/weird-animation-bug-inside-scrollview-with-lazyhstack.
-                        .transformEffect(.identity)
                     }
                     .padding(.horizontal, 18)
                     // To add space before the tags.
@@ -163,6 +138,65 @@ struct HolePage: View {
         }
     }
     
+    @ViewBuilder
+    private func segmentView(_ segment: HoleSegment) -> some View {
+        switch segment {
+        case .floor(let presentation):
+            // A single lazy child per floor keeps scroll geometry
+            // stable; empty Section headers/footers are unnecessary here.
+            VStack(alignment: .leading, spacing: 8) {
+                if #available(iOS 17, *) {
+                    if presentation.id == model.floors.first?.id {
+                        header
+                    }
+                }
+                FloorView(presentation: presentation)
+            }
+            .id(presentation.id)
+            .onDisappear {
+                if presentation.id == model.targetFloorId {
+                    model.targetFloorVisibility = false
+                }
+            }
+        case .folded(let presentations):
+            FoldedView {
+                MultipleFoldedFloorView(presentations: presentations)
+            } content: {
+                ForEach(presentations) { presentation in
+                    FloorView(presentation: presentation)
+                        .id(presentation.id)
+                }
+            }
+            .listRowInsets(.zero)
+            .onDisappear {
+                for presentation in presentations {
+                    if presentation.id == model.targetFloorId {
+                        model.targetFloorVisibility = false
+                    }
+                }
+            }
+        }
+    }
+
+    @ViewBuilder
+    private func floorScrollView<Rows: View>(proxy: ScrollViewProxy, @ViewBuilder rows: @escaping () -> Rows) -> some View {
+        if #available(iOS 18, *) {
+            HoleScrollView(bottomRequest: bottomRequest, rows: rows)
+        } else {
+            // Target the entire stack, including its footer, even when the last floor is hidden.
+            ScrollView {
+                rows().id(ScrollTarget.stack)
+            }
+            .onChange(of: bottomRequest) { _ in
+                withAnimation(reduceMotion ? nil : .default) {
+                    proxy.scrollTo(ScrollTarget.stack, anchor: .bottom)
+                }
+            }
+        }
+    }
+
+    private enum ScrollTarget { case stack }
+
     private var header: some View {
         VStack(alignment: .leading) {
             if hole.locked {
@@ -310,7 +344,7 @@ struct HolePage: View {
                             if !model.endReached {
                                 try await model.loadAllFloors()
                             }
-                            model.scrollToBottom()
+                            bottomRequest += 1
                         }
                     } label: {
                         Label(String(localized: "Navigate to Bottom", bundle: .module), systemImage: "arrow.down.to.line")

@@ -36,9 +36,7 @@ class HoleModel: ObservableObject {
     }
     
     var imageURLs: [URL] {
-        floors.reduce([]) { urls, floor in
-            urls + floor.imageURLs
-        }
+        floors.flatMap(\.imageURLs)
     }
     
     @MainActor
@@ -58,8 +56,8 @@ class HoleModel: ObservableObject {
     
     @MainActor
     func insertFloors(floors: [FloorPresentation]) {
-        let ids = self.floors.map(\.floor.id)
-        self.floors += floors.filter { !ids.contains($0.floor.id) }
+        var ids = Set(self.floors.map(\.floor.id))
+        self.floors += floors.filter { ids.insert($0.floor.id).inserted }
     }
     
     @MainActor
@@ -146,8 +144,11 @@ class HoleModel: ObservableObject {
             }
         }
         let floors = try await ForumAPI.listAllFloors(holeId: hole.id)
+        var knownIDs = await MainActor.run { Set(self.floors.map(\.floor.id)) }
+        // Keep the full response for storey numbers and references to earlier floors.
         var presentations: [FloorPresentation] = []
         for (index, floor) in floors.enumerated() {
+            guard knownIDs.insert(floor.id).inserted else { continue }
             let presentation = FloorPresentation(floor: floor, storey: index + 1, floors: floors)
             presentations.append(presentation)
         }
@@ -318,14 +319,6 @@ class HoleModel: ObservableObject {
                 scrollControl.send(presentation.id)
                 targetFloorId = presentation.id
             }
-        }
-    }
-    
-    @MainActor
-    func scrollToBottom() {
-        if let lastId = floors.last?.id {
-            scrollControl.send(lastId)
-            targetFloorId = lastId
         }
     }
     
