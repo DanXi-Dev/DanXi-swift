@@ -6,10 +6,15 @@ struct SearchTagPage: View {
     let tagName: String
     @StateObject private var model: SearchTagModel
     @ObservedObject private var settings = ForumSettings.shared
+    @State private var unfoldAll = false
     
     init(tagName: String) {
         self.tagName = tagName
         self._model = StateObject(wrappedValue: SearchTagModel(tagName: tagName))
+    }
+    
+    private var isFoldedSensitiveTag: Bool {
+        !settings.blockedTags.contains(tagName) && settings.foldedContent == .fold && tagName.starts(with: "*")
     }
     
     var body: some View {
@@ -20,7 +25,7 @@ struct SearchTagPage: View {
             } else {
                 ForumList {
                     AsyncCollection(model.holes, endReached: model.endReached, showsEndDivider: true, action: model.loadMoreHoles) { presentation in
-                        let fold = settings.foldedContent == .fold && presentation.sensitive
+                        let fold = !unfoldAll && settings.foldedContent == .fold && presentation.sensitive
                         Section {
                             HoleView(presentation: presentation, fold: fold)
                                 .listRowInsets(EdgeInsets(top: 8, leading: 12, bottom: 8, trailing: 12))
@@ -41,13 +46,33 @@ struct SearchTagPage: View {
             }
         }
         .onChange(of: settings.blockedTags) { _ in
+            if !isFoldedSensitiveTag {
+                unfoldAll = false
+            }
             withAnimation {
                 model.applyFilterSettings()
             }
         }
         .onChange(of: settings.foldedContent) { _ in
+            if !isFoldedSensitiveTag {
+                unfoldAll = false
+            }
             withAnimation {
                 model.applyFilterSettings()
+            }
+        }
+        .toolbar {
+            if isFoldedSensitiveTag {
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button {
+                        withAnimation {
+                            unfoldAll.toggle()
+                        }
+                    } label: {
+                        Image(systemName: unfoldAll ? "eye.slash" : "eye")
+                            .imageScale(.medium)
+                    }
+                }
             }
         }
         .navigationBarTitleDisplayMode(.inline)
