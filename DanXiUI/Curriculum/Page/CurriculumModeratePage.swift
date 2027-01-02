@@ -39,7 +39,7 @@ fileprivate struct CurriculumModeratePageContent: View {
                         Button(role: .destructive) {
                             Task {
                                 try await withHaptics {
-                                    try await CurriculumAPI.setReviewSensitive(reviewId: sensitive.id, sensitive: true)
+                                    try await CurriculumAPI.setReviewSensitive(reviewId: sensitive.id, sensitive: false)
                                     sensitives.removeAll(where: { $0.id == sensitive.id })
                                 }
                             }
